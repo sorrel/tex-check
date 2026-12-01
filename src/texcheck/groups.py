@@ -47,6 +47,8 @@ MAC_ONLY = "only this Mac knows it"
 LAYOUT_GROUPS = [
     ("part-left", "Part pages on the left", "a part's own page should be a right-hand one"),
     ("title-foot", "Headings at the foot of a page", "fewer than three lines of text below before the page turns"),
+    ("widow", "Last lines alone at the top", "a paragraph's last line carried over to the next page"),
+    ("orphan", "First lines alone at the foot", "a paragraph's first line left behind on the page before"),
     ("runt", "One-word last lines", "a paragraph ending in a single word"),
     ("lone-i", "Lone “I”s at line edges", "too many in a paragraph or on a page"),
     ("starts", "Same word starting lines", "two lines running"),

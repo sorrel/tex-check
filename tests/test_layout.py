@@ -367,3 +367,86 @@ def test_a_part_page_finding_points_at_the_part(tmp_path, monkeypatch):
     [found] = layout.run(prose, Settings(pdf=tmp_path / "doc.pdf"))
     assert found.group == "part-left"
     assert prose.text[found.start:found.end] == "The 1980s"
+
+
+# ── a paragraph's last line alone at the top, first line alone at the foot ──
+
+FULL = "the trees were packed close and in the centre of the wood was"
+
+
+def _kinds(pages, kind: str, titles=frozenset(), parts=()) -> list[tuple[int, int, str]]:
+    return [(h.page, h.line, h.message) for h in layout.find(list(pages), titles, parts) if h.kind == kind]
+
+
+def test_a_paragraphs_last_line_alone_at_the_top_of_a_page():
+    pages = [page(line(600, FULL), line(588, FULL)),
+             page(line(600, "walking through it every season.", full=False),
+                  line(588, FULL, indent=15), line(576, FULL), line(564, "and on.", full=False))]
+    assert _kinds(pages, "widow") == [
+        (1, 1, "last line of a paragraph alone at the top of the page: “walking through it every season.”")]
+
+
+def test_a_paragraph_that_goes_on_down_the_page_is_fine():
+    pages = [page(line(600, FULL)),
+             page(line(600, FULL), line(588, "and so it ended.", full=False))]
+    assert _kinds(pages, "widow") == []
+
+
+def test_a_new_paragraph_at_the_top_of_a_page_is_fine():
+    """The page before ended its paragraph, so this short line is all of one."""
+    pages = [page(line(600, FULL), line(588, "and so it ended.", full=False)),
+             page(line(600, "Yes.", full=False), line(588, FULL))]
+    assert _kinds(pages, "widow") == []
+
+
+def test_a_short_line_at_the_top_that_does_not_end_a_paragraph_is_fine():
+    """A line cut short by a picture, say: no full stop, so not a paragraph's end."""
+    pages = [page(line(600, FULL)), page(line(600, "the wood was", full=False))]
+    assert _kinds(pages, "widow") == []
+
+
+def test_a_paragraphs_first_line_alone_at_the_foot_of_a_page():
+    pages = [page(line(600, FULL), line(588, "and so it ended.", full=False),
+                  line(576, "One day, arriving at work in the late summer, we were", indent=15)),
+             page(line(600, FULL), line(588, "and on.", full=False))]
+    assert _kinds(pages, "orphan") == [
+        (0, 3, "first line of a paragraph alone at the foot of the page: “One day, arriving at work…”")]
+
+
+def test_two_lines_of_a_paragraph_at_the_foot_are_fine():
+    pages = [page(line(600, "and so it ended.", full=False), line(588, FULL), line(576, FULL)),
+             page(line(600, "and on.", full=False))]
+    assert _kinds(pages, "orphan") == []
+
+
+def test_a_first_line_at_the_foot_is_fine_on_the_last_page_or_before_a_heading():
+    last = [line(600, FULL), line(588, "and so it ended.", full=False), line(576, FULL)]
+    assert _kinds([page(*last)], "orphan") == []
+    heading = line(600, "The Road", full=False)
+    pages = [page(*last), page(heading, line(588, FULL))]
+    assert _kinds(pages, "orphan", titles={id(w) for w in heading}) == []
+
+
+def test_a_first_line_at_the_foot_after_a_heading_is_left_to_the_heading_check():
+    heading = line(588, "The Road", full=False)
+    pages = [page(line(600, FULL), heading, line(576, FULL)), page(line(600, "and on.", full=False))]
+    titles = {id(w) for w in heading}
+    assert _kinds(pages, "orphan", titles) == []
+    assert [k for _, _, k in _kinds(pages, "title-foot", titles)]
+
+
+def test_no_widow_or_orphan_across_a_part_page():
+    pages = [page(line(600, "and so it ended.", full=False), line(588, FULL)),
+             page(line(498, "The 1980s", full=False)),
+             page(line(600, "It began.", full=False), line(588, FULL))]
+    found = layout.find(pages, parts=["the 1980s"])
+    assert [h.kind for h in found if h.kind in ("widow", "orphan")] == []
+
+
+def test_no_lone_lines_where_the_text_stops_short_of_the_foot():
+    """Front matter, or a page cut short: the text did not run to the foot."""
+    body_page = page(*[line(600 - 12 * n, FULL) for n in range(10)])   # foot at 492
+    short = page(line(600, FULL), line(588, "Printed by:", full=False),
+                 line(576, "Copyright 2023, all rights reserved and so on and on"))
+    found = layout.find([short, body_page, body_page, page(line(600, "the end.", full=False))])
+    assert [h.kind for h in found if h.kind in ("widow", "orphan")] == ["widow"]   # only the last page
