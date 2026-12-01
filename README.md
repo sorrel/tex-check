@@ -20,7 +20,7 @@ Repeated words  the same word twice in a row ───────────�
 | `grammar` | common slips: *a apple*, *could of*, *more then*, *its a*, lower-case *i* |
 | `languagetool` | grammar, usage and style from [LanguageTool](https://languagetool.org), run on your Mac (*I didn't understood*, a noun *license*, *twenty year-old*); grouped so likely mistakes come before comma advice |
 | `tense` | a present-tense sentence alone in past-tense narration (*We walked to the river. The water **is** cold. Then we went home.*), dialogue aside; uses LanguageTool's tagger |
-| `layout` | the typeset PDF (macOS): a heading with under three lines below it at the foot of a page, a part page on a left-hand page, a paragraph's last line alone at the top of a page or its first line alone at the foot, one-word last lines, lone *I*s at line edges, a word starting, ending or sitting squarely above itself on the next line, the same word on three lines running (four or more shown on their own) |
+| `layout` | the typeset PDF (macOS): characters the font lacks (printed as boxes), a heading with under three lines below it at the foot of a page, a part page on a left-hand page, a paragraph's last line (or last few, on a page of their own) alone at the top of a page or its first line alone at the foot, one-word last lines, lone *I*s at line edges, a word starting, ending or sitting squarely above itself on the next line, the same word on three lines running (four or more shown on their own) |
 
 LanguageTool is optional (`brew install languagetool`; without it the stage
 says so and is skipped). tex-check starts it on 127.0.0.1 for the run and
