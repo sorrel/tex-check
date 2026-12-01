@@ -153,6 +153,15 @@ itself in a hint without quotes or `Self`.
   defeat a simple cursor. Margins are the mode of line edges, not min/max
   (a stray mark at x=0 on every page). No SyncTeX file is written here.
 
+- Lone lines (asked for 1 December 2026): a paragraph's last line alone
+  at the top of a page (`widow`), or its first line alone at the foot
+  (`orphan`). Only between pages whose text runs to the book's usual foot
+  (the most common last-line height, within `FOOT`, 10 pt: pages end
+  35-45 pt up on the test book), which leaves out front matter and pages
+  cut short. A one-line page has no margins of its own, so a widow's
+  width is measured against the page before's. Orphans after a heading
+  are left to "headings at the foot". Test book: 6 of each.
+
 ## LanguageTool (added 25 November 2026)
 
 - `languagetool.py` starts Homebrew's `languagetool-server` on a free

@@ -1,5 +1,6 @@
 """The layout problems on typeset pages: headings at the foot of a page,
-part pages on the left, runts, lone "I"s and stacks.
+part pages on the left, a paragraph's last line alone at the top of a page
+or its first line alone at the foot, runts, lone "I"s and stacks.
 
 Each page is measured once (`_Page`), then each kind of problem has its
 own short pass over its lines.
@@ -35,13 +36,19 @@ EDGE = 2.0
 #: when the text goes on overleaf; fewer, and it sits at the foot, cut off.
 #: On the two test books (25 November 2026) none had fewer than 5.
 LINES_UNDER_TITLE = 3
+#: A page's text runs to the foot if its last line is within this many
+#: points of the book's usual foot. Pages end a little higher or lower
+#: (35-45 pt up on the test book), but less than a line (14 pt). Front
+#: matter and pages cut short by a chapter's end or a picture do not reach
+#: it, and have no lone lines to speak of.
+FOOT = 10.0
 #: A paragraph's last word ends with one of these; a heading's does not.
 _ENDS_PARAGRAPH = set(".!?:;)”’—…'\"")
 
 
 @dataclass
 class Hit:
-    kind: str         # title-foot, part-left, runt, lone-i, starts, ends, tall-stack, stack, above (groups.LAYOUT_GROUPS)
+    kind: str         # title-foot, part-left, widow, orphan, runt, lone-i, starts, ends, tall-stack, stack, above (groups.LAYOUT_GROUPS)
     page: int         # 0-based PDF page
     line: int         # 1-based body line on that page
     word: Word        # where to point
@@ -76,23 +83,51 @@ def find(pages: list[list[Word]], titles: set[int] | frozenset = frozenset(),
     """
     measured = [_measure(number, lines, titles)
                 for number, words in enumerate(pages) if (lines := body(words))]
+    part_of = _part_pages(measured, parts)
+    foot = _usual_foot(measured)
     hits: list[Hit] = []
-    carried_full = False  # the last line of the page before ran full (for runts)
-    next_part = 0
+    carried_full = False  # the last line of the page before ran full (the paragraph goes on)
+    before: _Page | None = None  # the page before, if its paragraph goes on from the foot
     for at, page in enumerate(measured):
-        overleaf = measured[at + 1] if at + 1 < len(measured) else None
+        if part_of[at] is not None:
+            hits += _part_side(page, part_of[at])
+            carried_full, before = False, None
+            continue
+        # A part page is not where the text goes on.
+        overleaf = measured[at + 1] if at + 1 < len(measured) and part_of[at + 1] is None else None
+        stacks, stacked = _tall_stacks(page)
+        pairs = [h for h in _stacks_on(page) if not (h.kind == "above" and id(h.word) in stacked)]
+        hits += (_title_at_foot(page, overleaf)
+                 + _widow(page, before)
+                 + (_orphan(page, overleaf) if _to_foot(page, foot) else [])
+                 + _runts(page, carried_full) + _lone_is(page) + stacks + pairs)
+        carried_full = page.full[-1]
+        before = page if carried_full and _to_foot(page, foot) else None
+    return hits
+
+
+def _usual_foot(measured: list[_Page]) -> float:
+    """The height of most pages' last line: the foot of the text block."""
+    feet = Counter(round(page.lines[-1][0].y) for page in measured)
+    return feet.most_common(1)[0][0] if feet else 0.0
+
+
+def _to_foot(page: _Page, foot: float) -> bool:
+    return abs(page.lines[-1][0].y - foot) <= FOOT
+
+
+def _part_pages(measured: list[_Page], parts: list[str]) -> list[int | None]:
+    """Per page: which part's own page it is (an index into `parts`), or None."""
+    found: list[int | None] = []
+    next_part = 0
+    for page in measured:
         text = part_text(" ".join(w.text for ln in page.lines for w in ln))
         if text in parts[next_part:]:
             next_part = parts.index(text, next_part) + 1
-            hits += _part_side(page, next_part - 1)
-            carried_full = False
-            continue
-        stacks, stacked = _tall_stacks(page)
-        pairs = [h for h in _stacks_on(page) if not (h.kind == "above" and id(h.word) in stacked)]
-        hits += (_title_at_foot(page, overleaf) + _runts(page, carried_full) + _lone_is(page)
-                 + stacks + pairs)
-        carried_full = page.full[-1]
-    return hits
+            found.append(next_part - 1)
+        else:
+            found.append(None)
+    return found
 
 
 def part_text(text: str) -> str:
@@ -151,6 +186,41 @@ def _part_side(page: _Page, part: int) -> list[Hit]:
     return [Hit("part-left", page.number, 1, page.lines[0][0],
                 f"part page “{title}” is on a left-hand page (page {page.number + 1})",
                 part=part)]
+
+
+# ── a paragraph's last line alone at the top, first line alone at the foot ──
+
+def _widow(page: _Page, before: _Page | None) -> list[Hit]:
+    """The page opens with a paragraph's last line: `before` (the page
+    before) ran full to its foot, and this first line ends short, with a
+    paragraph's closing mark (a line cut short by a picture has none).
+    Short is measured against the page before's text width: a page with
+    only this line on it has no margins of its own."""
+    first = page.lines[0]
+    if before is None or page.title[0] or first[-1].text[-1] not in _ENDS_PARAGRAPH:
+        return []
+    if first[-1].x1 - first[0].x0 >= before.right - before.left - SHORT_OF_MARGIN:
+        return []
+    text = " ".join(w.text for w in first)
+    return [Hit("widow", page.number, 1, first[0],
+                f"last line of a paragraph alone at the top of the page: “{text}”")]
+
+
+def _orphan(page: _Page, overleaf: _Page | None) -> list[Hit]:
+    """The page closes with a paragraph's first line: the line above ended
+    its paragraph short, this one runs full, and the text goes on overleaf.
+    After a heading it is left to the heading check."""
+    if overleaf is None or overleaf.title[0] or len(page.lines) < 2:
+        return []
+    last, above = page.lines[-1], page.lines[-2]
+    if (not page.full[-1] or page.full[-2] or page.title[-2]
+            or above[-1].text[-1] not in _ENDS_PARAGRAPH):
+        return []
+    opening = " ".join(w.text for w in last[:5]).rstrip(",;:")
+    if opening[-1] not in ".!?…":
+        opening += "…"
+    return [Hit("orphan", page.number, len(page.lines), last[0],
+                f"first line of a paragraph alone at the foot of the page: “{opening}”")]
 
 
 # ── runts ──

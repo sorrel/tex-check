@@ -8,6 +8,8 @@ back to the source, so every finding still opens at its line:column.
   three lines of text below it before the page turns.
 * **Part pages on the left:** a \\part's own page (grey, in house style)
   on an even, left-hand page.
+* **Lone lines:** a paragraph's last line alone at the top of a page, or
+  its first line alone at the foot, on pages whose text runs to the foot.
 * **Runts:** a paragraph whose last line is a single word.
 * **Lone "I"s at the edges:** a line that starts or ends with the word "I",
   too often in one paragraph or on one page.
