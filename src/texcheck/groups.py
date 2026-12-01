@@ -45,6 +45,7 @@ MAC_ONLY = "only this Mac knows it"
 
 #: Layout's groups, in the order they are shown, keyed by the finding's kind.
 LAYOUT_GROUPS = [
+    ("missing-glyph", "Missing characters", "the font has no glyph for them: they print as boxes"),
     ("part-left", "Part pages on the left", "a part's own page should be a right-hand one"),
     ("title-foot", "Headings at the foot of a page", "fewer than three lines of text below before the page turns"),
     ("widow", "Last lines alone at the top", "a paragraph's last line carried over to the next page"),

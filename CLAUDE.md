@@ -161,6 +161,15 @@ itself in a hint without quotes or `Self`.
   cut short. A one-line page has no margins of its own, so a widow's
   width is measured against the page before's. Orphans after a heading
   are left to "headings at the foot". Test book: 6 of each.
+  Footnotes (1 December 2026, a one-word widow after a page of notes was
+  missed): the notes' last line ended short, so the paragraph seemed to
+  end there. `_notes_from` finds the notes: a run of lines tighter than
+  the book's usual spacing (11 pt against 14), below a wider gap, starting
+  at the first line with a mark (symbol, or a number before a capital).
+  `_Page.text` counts the lines above them. A page whose only text is a
+  paragraph's last `STUB_LINES` (3) lines is reported with the widows.
+- Missing characters: PDFKit gives U+FFFD for a glyph the font lacks
+  (Charter has no `\textbardbl`, the books' fourth footnote mark).
 
 ## LanguageTool (added 25 November 2026)
 

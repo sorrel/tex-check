@@ -1,5 +1,6 @@
 """Layout checks on the typeset lines: lone I at the edges, stacks, runts."""
 
+import importlib
 from itertools import pairwise
 
 import pytest
@@ -371,7 +372,7 @@ def test_a_part_page_finding_points_at_the_part(tmp_path, monkeypatch):
 
 # ── a paragraph's last line alone at the top, first line alone at the foot ──
 
-FULL = "the trees were packed close and in the centre of the wood was"
+FULL = "the gate was shut and the dog was barking at the gate as if"
 
 
 def _kinds(pages, kind: str, titles=frozenset(), parts=()) -> list[tuple[int, int, str]]:
@@ -380,15 +381,16 @@ def _kinds(pages, kind: str, titles=frozenset(), parts=()) -> list[tuple[int, in
 
 def test_a_paragraphs_last_line_alone_at_the_top_of_a_page():
     pages = [page(line(600, FULL), line(588, FULL)),
-             page(line(600, "walking through it every season.", full=False),
+             page(line(600, "all the way back to the house.", full=False),
                   line(588, FULL, indent=15), line(576, FULL), line(564, "and on.", full=False))]
     assert _kinds(pages, "widow") == [
-        (1, 1, "last line of a paragraph alone at the top of the page: “walking through it every season.”")]
+        (1, 1, "last line of a paragraph alone at the top of the page: “all the way back to the house.”")]
 
 
 def test_a_paragraph_that_goes_on_down_the_page_is_fine():
     pages = [page(line(600, FULL)),
-             page(line(600, FULL), line(588, "and so it ended.", full=False))]
+             page(line(600, FULL), line(588, "and so it ended.", full=False),
+                  *[line(576 - 12 * n, FULL) for n in range(6)])]
     assert _kinds(pages, "widow") == []
 
 
@@ -407,10 +409,10 @@ def test_a_short_line_at_the_top_that_does_not_end_a_paragraph_is_fine():
 
 def test_a_paragraphs_first_line_alone_at_the_foot_of_a_page():
     pages = [page(line(600, FULL), line(588, "and so it ended.", full=False),
-                  line(576, "One day, arriving at work in the late summer, we were", indent=15)),
+                  line(576, "The next day, walking down to the road in the rain, we", indent=15)),
              page(line(600, FULL), line(588, "and on.", full=False))]
     assert _kinds(pages, "orphan") == [
-        (0, 3, "first line of a paragraph alone at the foot of the page: “One day, arriving at work…”")]
+        (0, 3, "first line of a paragraph alone at the foot of the page: “The next day, walking down…”")]
 
 
 def test_two_lines_of_a_paragraph_at_the_foot_are_fine():
@@ -446,7 +448,73 @@ def test_no_widow_or_orphan_across_a_part_page():
 def test_no_lone_lines_where_the_text_stops_short_of_the_foot():
     """Front matter, or a page cut short: the text did not run to the foot."""
     body_page = page(*[line(600 - 12 * n, FULL) for n in range(10)])   # foot at 492
-    short = page(line(600, FULL), line(588, "Printed by:", full=False),
+    short = page(line(600, FULL), line(588, "Set in type by:", full=False),
                  line(576, "Copyright 2023, all rights reserved and so on and on"))
     found = layout.find([short, body_page, body_page, page(line(600, "the end.", full=False))])
     assert [h.kind for h in found if h.kind in ("widow", "orphan")] == ["widow"]   # only the last page
+
+
+# ── footnotes at the foot of a page; characters the font lacks ──
+
+def _with_notes(*notes: str) -> list[Word]:
+    """Ten full lines of text, 12 pt apart, then footnotes set tighter (9 pt)
+    below a wider gap (18 pt), the last at the usual foot of the text."""
+    foot = 600 - 12 * 9
+    notes_y = [foot + 9 * (len(notes) - 1 - n) for n in range(len(notes))]
+    last_text = notes_y[0] + 18
+    text = [line(last_text + 12 * (9 - n), FULL) for n in range(10)]
+    return page(*text, *[line(y, note, full=False) for y, note in zip(notes_y, notes, strict=True)])
+
+
+def _full_page() -> list[Word]:
+    return page(*[line(600 - 12 * n, FULL) for n in range(10)])
+
+
+def test_a_last_line_alone_after_a_page_with_footnotes():
+    pages = [_full_page(), _with_notes("‡The gate was mended in May.", "§The dog was called Rex."),
+             page(line(600, "home.", full=False), line(588, FULL, indent=15), *[
+                 line(576 - 12 * n, FULL) for n in range(8)])]
+    found = [(h.kind, h.page, h.message) for h in layout.find(pages)]
+    assert ("widow", 2, "one word alone at the top of the page, the last of its paragraph: “home.”") in found
+    assert not [k for k, _, _ in found if k == "runt"]   # said once, as the worse of the two
+
+
+def test_a_one_line_footnote_is_not_the_pages_last_line_of_text():
+    pages = [_full_page(), _with_notes("*It rained."),
+             page(line(600, "and so it ended.", full=False), *[line(588 - 12 * n, FULL) for n in range(9)])]
+    assert [h.page for h in layout.find(pages) if h.kind == "widow"] == [2]
+
+
+def test_a_character_the_font_lacks():
+    pages = [page(line(600, "the gate was shut�. The dog went on barking and"),
+                  line(588, "�It was mended later.", full=False))]
+    assert [(h.kind, h.line, h.message) for h in layout.find(pages) if h.kind == "missing-glyph"] == [
+        ("missing-glyph", 1, "a character the font lacks, printed as a box: “shut�.”"),
+        ("missing-glyph", 2, "a character the font lacks, printed as a box: “�It”")]
+
+
+def test_footnotes_below_a_quotation_in_smaller_type():
+    """The quotation is set as tight as the notes: the notes start at the mark."""
+    text = [line(600 - 12 * n, FULL) for n in range(7)]
+    quote = [line(510, FULL, indent=3), line(501, "by the side of the road.", full=False, indent=3)]
+    notes = [line(492, "‡The road was mended in May.", full=False)]
+    find = importlib.import_module("texcheck.checks.layout.find")
+    assert find._notes_from(find.body(page(*text, *quote, *notes)), 12) == 9
+
+
+def test_a_number_starts_a_footnote_only_before_a_capital():
+    find = importlib.import_module("texcheck.checks.layout.find")
+    assert find._starts_note("1The") and find._starts_note("‡I")
+    assert not find._starts_note("2020s,") and not find._starts_note("1996")
+
+
+def test_a_page_holding_only_a_paragraphs_last_lines():
+    pages = [_full_page(), page(line(600, "the dog ran on ahead of us down the road and the gate was"),
+                                line(588, "home.", full=False))]
+    assert [(h.kind, h.line, h.message) for h in layout.find(pages) if h.kind == "widow"] == [
+        ("widow", 1, "only the last 2 lines of a paragraph on the page, ending “home.”")]
+
+
+def test_a_page_of_a_few_lines_that_goes_on_is_not_a_stub():
+    pages = [_full_page(), page(line(600, FULL), line(588, FULL))]
+    assert [h for h in layout.find(pages) if h.kind == "widow"] == []

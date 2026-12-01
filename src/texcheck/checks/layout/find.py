@@ -8,6 +8,7 @@ own short pass over its lines.
 
 from collections import Counter
 from dataclasses import dataclass
+from itertools import pairwise
 
 from ...pdfwords import Line, Word
 from .words import body, key, shown
@@ -42,13 +43,23 @@ LINES_UNDER_TITLE = 3
 #: matter and pages cut short by a chapter's end or a picture do not reach
 #: it, and have no lone lines to speak of.
 FOOT = 10.0
+#: A page whose only text is the last lines of a paragraph, this many or
+#: fewer, is reported with the widows: the end of a chapter on a page alone.
+STUB_LINES = 3
+#: A footnote starts with one of these marks (or a number run into its
+#: first word, "1The"), below a gap wider than the text's line spacing; the
+#: notes are set tighter than the text, by at least NOTE_TIGHTER points.
+_NOTE_MARKS = set("*∗†‡§‖¶\ufffd")
+NOTE_TIGHTER = 1.5
+#: What PDFKit gives for a character the font has no glyph for.
+MISSING = "\ufffd"
 #: A paragraph's last word ends with one of these; a heading's does not.
 _ENDS_PARAGRAPH = set(".!?:;)”’—…'\"")
 
 
 @dataclass
 class Hit:
-    kind: str         # title-foot, part-left, widow, orphan, runt, lone-i, starts, ends, tall-stack, stack, above (groups.LAYOUT_GROUPS)
+    kind: str         # missing-glyph, title-foot, part-left, widow, orphan, runt, lone-i, starts, ends, tall-stack, stack, above (groups.LAYOUT_GROUPS)
     page: int         # 0-based PDF page
     line: int         # 1-based body line on that page
     word: Word        # where to point
@@ -67,6 +78,12 @@ class _Page:
     left: float
     right: float
     keys: list[list[str]]   # per line, each word's key (worked out once: it is a regex)
+    text: int   # how many lines are the page's text: footnotes follow them
+
+    @property
+    def text_full(self) -> bool:
+        """The last line of text runs full: its paragraph goes on overleaf."""
+        return self.full[self.text - 1]
 
 
 def find(pages: list[list[Word]], titles: set[int] | frozenset = frozenset(),
@@ -81,8 +98,9 @@ def find(pages: list[list[Word]], titles: set[int] | frozenset = frozenset(),
     `parts` holds each \\part title, as `part_text` writes it, in order:
     a page with nothing else on it is that part's page.
     """
-    measured = [_measure(number, lines, titles)
-                for number, words in enumerate(pages) if (lines := body(words))]
+    lined = [(number, lines) for number, words in enumerate(pages) if (lines := body(words))]
+    spacing = _usual_spacing([lines for _, lines in lined])
+    measured = [_measure(number, lines, titles, spacing) for number, lines in lined]
     part_of = _part_pages(measured, parts)
     foot = _usual_foot(measured)
     hits: list[Hit] = []
@@ -93,17 +111,48 @@ def find(pages: list[list[Word]], titles: set[int] | frozenset = frozenset(),
             hits += _part_side(page, part_of[at])
             carried_full, before = False, None
             continue
+        hits += _missing(page)
         # A part page is not where the text goes on.
         overleaf = measured[at + 1] if at + 1 < len(measured) and part_of[at + 1] is None else None
         stacks, stacked = _tall_stacks(page)
         pairs = [h for h in _stacks_on(page) if not (h.kind == "above" and id(h.word) in stacked)]
-        hits += (_title_at_foot(page, overleaf)
-                 + _widow(page, before)
+        widow = _widow(page, before)
+        runts = [h for h in _runts(page, carried_full) if not (widow and h.line == 1)]
+        hits += (_title_at_foot(page, overleaf) + widow
                  + (_orphan(page, overleaf) if _to_foot(page, foot) else [])
-                 + _runts(page, carried_full) + _lone_is(page) + stacks + pairs)
-        carried_full = page.full[-1]
+                 + runts + _lone_is(page) + stacks + pairs)
+        carried_full = page.text_full
         before = page if carried_full and _to_foot(page, foot) else None
     return hits
+
+
+def _usual_spacing(pages: list[list[Line]]) -> float:
+    """The text's usual distance from one line to the next."""
+    gaps = Counter(round(a[0].y - b[0].y) for lines in pages for a, b in pairwise(lines))
+    return gaps.most_common(1)[0][0] if gaps else 0.0
+
+
+def _notes_from(lines: list[Line], spacing: float) -> int:
+    """Where the footnotes at the foot start (len(lines) if none): a run of
+    lines set tighter than the text, below a gap wider than its spacing.
+    The notes start with the run's first line, or, if that has no mark
+    (a quotation in smaller type sits just above), its first line that has."""
+    def gap(i: int) -> float:   # from line i-1 down to line i
+        return lines[i - 1][0].y - lines[i][0].y
+    start = len(lines) - 1
+    while start > 0 and gap(start) < spacing - NOTE_TIGHTER:
+        start -= 1
+    if start < 1 or gap(start) <= spacing:
+        return len(lines)
+    return next((i for i in range(start, len(lines)) if _starts_note(lines[i][0].text)), len(lines))
+
+
+def _starts_note(text: str) -> bool:
+    """A footnote's mark: a symbol, or a number run into a capital ("1The")."""
+    if text[0] in _NOTE_MARKS:
+        return True
+    digits = len(text) - len(text.lstrip("0123456789"))
+    return 0 < digits < len(text) and text[digits].isupper()
 
 
 def _usual_foot(measured: list[_Page]) -> float:
@@ -135,14 +184,16 @@ def part_text(text: str) -> str:
     return " ".join(text.split()).casefold()
 
 
-def _measure(number: int, lines: list[Line], titles: set[int] | frozenset) -> _Page:
+def _measure(number: int, lines: list[Line], titles: set[int] | frozenset,
+             spacing: float = 0.0) -> _Page:
     title = [sum(id(w) in titles for w in ln) * 2 > len(ln) for ln in lines]
     text_lines = [ln for ln, t in zip(lines, title, strict=True) if not t]
     left, right = _margins(text_lines or lines)
     full = [len(ln) > 1 and ln[-1].x1 >= right - SHORT_OF_MARGIN and not t
             for ln, t in zip(lines, title, strict=True)]
     keys = [[key(w) for w in ln] for ln in lines]
-    return _Page(number, lines, title, full, left, right, keys)
+    text = _notes_from(lines, spacing) if spacing else len(lines)
+    return _Page(number, lines, title, full, left, right, keys, text)
 
 
 def _margins(lines: list[Line]) -> tuple[float, float]:
@@ -165,7 +216,7 @@ def _title_at_foot(page: _Page, overleaf: _Page | None) -> list[Hit]:
     last = len(page.title)
     while last and not page.title[last - 1]:
         last -= 1
-    below = len(page.lines) - last
+    below = page.text - last
     if not last or below >= LINES_UNDER_TITLE:
         return []
     first = last
@@ -194,33 +245,58 @@ def _widow(page: _Page, before: _Page | None) -> list[Hit]:
     """The page opens with a paragraph's last line: `before` (the page
     before) ran full to its foot, and this first line ends short, with a
     paragraph's closing mark (a line cut short by a picture has none).
+    Or the page's only text is a paragraph's last few lines (up to
+    STUB_LINES): the end of a chapter carried over onto a page of its own.
     Short is measured against the page before's text width: a page with
     only this line on it has no margins of its own."""
+    if before is None or page.text == 0 or any(page.title[:page.text]):
+        return []
+    width = before.right - before.left - SHORT_OF_MARGIN
+    def ends(index: int) -> bool:   # line `index` ends a paragraph, short of the margin
+        ln = page.lines[index]
+        return ln[-1].text[-1] in _ENDS_PARAGRAPH and ln[-1].x1 - ln[0].x0 < width
     first = page.lines[0]
-    if before is None or page.title[0] or first[-1].text[-1] not in _ENDS_PARAGRAPH:
-        return []
-    if first[-1].x1 - first[0].x0 >= before.right - before.left - SHORT_OF_MARGIN:
-        return []
-    text = " ".join(w.text for w in first)
-    return [Hit("widow", page.number, 1, first[0],
-                f"last line of a paragraph alone at the top of the page: “{text}”")]
+    if ends(0):
+        text = " ".join(w.text for w in first)
+        if len(first) == 1:
+            message = f"one word alone at the top of the page, the last of its paragraph: “{text}”"
+        else:
+            message = f"last line of a paragraph alone at the top of the page: “{text}”"
+        return [Hit("widow", page.number, 1, first[0], message)]
+    lines = page.text
+    if lines <= STUB_LINES and ends(lines - 1):
+        last = " ".join(w.text for w in page.lines[lines - 1])
+        return [Hit("widow", page.number, 1, first[0],
+                    f"only the last {lines} lines of a paragraph on the page, ending “{last}”")]
+    return []
 
 
 def _orphan(page: _Page, overleaf: _Page | None) -> list[Hit]:
     """The page closes with a paragraph's first line: the line above ended
     its paragraph short, this one runs full, and the text goes on overleaf.
     After a heading it is left to the heading check."""
-    if overleaf is None or overleaf.title[0] or len(page.lines) < 2:
+    end = page.text   # footnotes below the text are not where the paragraph goes on
+    if overleaf is None or overleaf.title[0] or end < 2:
         return []
-    last, above = page.lines[-1], page.lines[-2]
-    if (not page.full[-1] or page.full[-2] or page.title[-2]
+    last, above = page.lines[end - 1], page.lines[end - 2]
+    if (not page.full[end - 1] or page.full[end - 2] or page.title[end - 2]
             or above[-1].text[-1] not in _ENDS_PARAGRAPH):
         return []
     opening = " ".join(w.text for w in last[:5]).rstrip(",;:")
     if opening[-1] not in ".!?…":
         opening += "…"
-    return [Hit("orphan", page.number, len(page.lines), last[0],
+    return [Hit("orphan", page.number, end, last[0],
                 f"first line of a paragraph alone at the foot of the page: “{opening}”")]
+
+
+# ── characters the font lacks ──
+
+def _missing(page: _Page) -> list[Hit]:
+    """Every word with a character the font has no glyph for: it prints as
+    a box (a footnote mark the font lacks, say)."""
+    return [Hit("missing-glyph", page.number, index + 1, word,
+                f"a character the font lacks, printed as a box: “{word.text}”")
+            for index, ln in enumerate(page.lines) for word in ln if MISSING in word.text]
 
 
 # ── runts ──
