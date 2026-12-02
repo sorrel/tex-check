@@ -6,6 +6,10 @@ are read from it and can never disagree with the history; and a wrong
 button press can always be found again and undone. Undo is an entry too
 (`{"action": "undo", "target": id}`), so the history stays whole.
 
+Its first line says what the file is (`{"about": ...}`, written when the
+log is created): JSON has no comments, and `entries` skips any line that is
+not an entry.
+
 An OK mark covers one place: it matches a finding by stage, flagged text
 and the source-line context around it, never by line number, so it
 survives edits elsewhere and lapses if that sentence is rewritten. Two
@@ -19,6 +23,16 @@ from datetime import datetime
 from pathlib import Path
 
 LOG_NAME = "tex-check-done.jsonl"
+
+#: The first line of every log: what it is, for anyone who opens it.
+ABOUT = (
+    "tex-check's record of decisions about the .tex file beside it, written by "
+    "tex-check --web: 'ok' marks a finding as fine (matched on stage, text and "
+    "the context around it, so it survives edits elsewhere); 'book' and "
+    "'personal' add a word to a word list; 'undo' cancels the entry named in "
+    "'target'. Append-only: one JSON object per line, oldest first. Deleting "
+    "this file brings every OK-marked finding back; words stay in the lists."
+)
 
 #: What an OK mark is matched on.
 Fingerprint = tuple[str, str, str]
@@ -50,14 +64,33 @@ def fingerprint(stage: str, text: str, context: str) -> Fingerprint:
     return (stage, text, context)
 
 
+def about_line(created: str = "") -> str:
+    created = created or datetime.now().isoformat(timespec="minutes")
+    return json.dumps({"about": ABOUT, "created": created}, ensure_ascii=False) + "\n"
+
+
+def describe(path: Path) -> bool:
+    """Put the about line first in an existing log that lacks one. True if changed."""
+    if not path.is_file():
+        return False
+    text = path.read_text(encoding="utf-8")
+    if text.startswith('{"about"'):
+        return False
+    first = entries(path)
+    path.write_text(about_line(first[0].at if first else "") + text, encoding="utf-8")
+    return True
+
+
 def record(path: Path, **values) -> Entry:
-    """Append an entry and return it."""
+    """Append an entry and return it; a new log starts with its about line."""
     entry = Entry(
         id=secrets.token_urlsafe(9),
         at=datetime.now().isoformat(timespec="minutes"),
         **values,
     )
     with path.open("a", encoding="utf-8") as handle:
+        if handle.tell() == 0:
+            handle.write(about_line())
         handle.write(json.dumps(asdict(entry), ensure_ascii=False) + "\n")
     return entry
 

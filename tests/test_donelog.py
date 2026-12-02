@@ -1,5 +1,7 @@
 """The action log beside each book: OK marks and word-list adds, undoable."""
 
+import json
+
 from texcheck import donelog, wordlists
 
 
@@ -44,5 +46,25 @@ def test_remove_word(tmp_path):
     wordlists.append_word(words, "Daleks")
     assert wordlists.remove_word(words, "ziggys") is True
     assert wordlists.load([words]) == {"daleks"}
-    assert words.read_text().startswith(wordlists.HEADER)
+    assert words.read_text().startswith(wordlists.PERSONAL_HEADER)
     assert wordlists.remove_word(words, "ziggys") is False
+
+
+def test_a_new_log_starts_by_saying_what_it_is(tmp_path):
+    log = tmp_path / donelog.LOG_NAME
+    donelog.record(log, action="ok", stage="repeats", text="a", context="a a", line=1)
+    donelog.record(log, action="ok", stage="repeats", text="b", context="b b", line=2)
+    first, *rest = log.read_text().splitlines()
+    assert json.loads(first)["about"] == donelog.ABOUT
+    assert len(rest) == 2
+    assert [e.text for e in donelog.entries(log)] == ["a", "b"]
+
+
+def test_describe_adds_the_about_line_to_an_old_log_once(tmp_path):
+    log = tmp_path / donelog.LOG_NAME
+    log.write_text('{"id": "x", "at": "2026-11-22T20:02", "action": "ok", "text": "a"}\n')
+    assert donelog.describe(log) is True
+    assert donelog.describe(log) is False
+    assert log.read_text().count('"about"') == 1
+    assert json.loads(log.read_text().splitlines()[0])["created"] == "2026-11-22T20:02"
+    assert [e.id for e in donelog.entries(log)] == ["x"]

@@ -350,6 +350,29 @@ def test_a_part_page_on_the_right_is_fine():
     assert [h for h in layout.find(_part_book(2), parts=["the 1980s"]) if h.kind == "part-left"] == []
 
 
+def _blanks(pages) -> list[tuple[int, int | None, str]]:
+    return [(h.page, h.part, h.message) for h in layout.find(pages, parts=["the 1980s", "the 1990s"])
+            if h.kind == "part-blank"]
+
+
+def test_a_blank_page_after_a_part_page_is_reported():
+    """The text may start on the left-hand page straight after a part's page."""
+    pages = [*_part_book(2), _part_book(0)[0]]
+    pages[3] = []                      # blank: no words at all
+    assert _blanks(pages) == [(2, 0, "blank page after part page “The 1980s” (page 4)")]
+
+
+def test_text_straight_after_a_part_page_is_fine():
+    assert _blanks(_part_book(2)) == []
+
+
+def test_a_blank_page_between_two_part_pages_is_needed():
+    """It keeps the second part on a right-hand page too."""
+    pages = [*_part_book(0)[:3], [], page(line(498, "The 1990s", full=False)), _part_book(0)[0]]
+    pages[2] = page(line(498, "The 1980s", full=False))
+    assert _blanks(pages) == []
+
+
 def test_prose_records_which_titles_are_parts():
     prose = extract("\\begin{document}\n\\part{The 1980s}\n\\chapter{One}\nText.\n\\end{document}\n")
     [(start, end)] = prose.parts

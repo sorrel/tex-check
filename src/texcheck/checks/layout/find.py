@@ -1,5 +1,5 @@
 """The layout problems on typeset pages: headings at the foot of a page,
-part pages on the left, a paragraph's last line alone at the top of a page
+part pages on the left or with a blank page after, a paragraph's last line alone at the top of a page
 or its first line alone at the foot, runts, lone "I"s and stacks.
 
 Each page is measured once (`_Page`), then each kind of problem has its
@@ -59,12 +59,12 @@ _ENDS_PARAGRAPH = set(".!?:;)”’—…'\"")
 
 @dataclass
 class Hit:
-    kind: str         # missing-glyph, title-foot, part-left, widow, orphan, runt, lone-i, starts, ends, tall-stack, stack, above (groups.LAYOUT_GROUPS)
+    kind: str         # missing-glyph, title-foot, part-left, part-blank, widow, orphan, runt, lone-i, starts, ends, tall-stack, stack, above (groups.LAYOUT_GROUPS)
     page: int         # 0-based PDF page
     line: int         # 1-based body line on that page
     word: Word        # where to point
     message: str
-    part: int | None = None   # part-left: which part, as an index into `parts`
+    part: int | None = None   # part-left, part-blank: which part, as an index into `parts`
 
 
 @dataclass
@@ -108,7 +108,9 @@ def find(pages: list[list[Word]], titles: set[int] | frozenset = frozenset(),
     before: _Page | None = None  # the page before, if its paragraph goes on from the foot
     for at, page in enumerate(measured):
         if part_of[at] is not None:
-            hits += _part_side(page, part_of[at])
+            nxt = measured[at + 1] if at + 1 < len(measured) else None
+            hits += _part_side(page, part_of[at]) + _blank_after_part(
+                page, part_of[at], nxt, nxt is not None and part_of[at + 1] is not None)
             carried_full, before = False, None
             continue
         hits += _missing(page)
@@ -226,6 +228,19 @@ def _title_at_foot(page: _Page, overleaf: _Page | None) -> list[Hit]:
     return [Hit("title-foot", page.number, first + 1, page.lines[first][0],
                 f"heading “{heading}” at the foot of the page, {below} "
                 f"line{'' if below == 1 else 's'} of text below it")]
+
+
+def _blank_after_part(page: _Page, part: int, nxt: _Page | None,
+                      nxt_is_part: bool) -> list[Hit]:
+    """A blank page straight after a part's own page: not needed, since the
+    text may start on the left-hand page overleaf (asked for 2 December
+    2026). Unless another part page follows: the blank keeps it on the right."""
+    if nxt is None or nxt_is_part or nxt.number == page.number + 1:
+        return []
+    title = " ".join(w.text for ln in page.lines for w in ln)
+    return [Hit("part-blank", page.number, 1, page.lines[0][0],
+                f"blank page after part page “{title}” (page {page.number + 2})",
+                part=part)]
 
 
 def _part_side(page: _Page, part: int) -> list[Hit]:
