@@ -49,7 +49,8 @@ STUB_LINES = 3
 #: A footnote starts with one of these marks (or a number run into its
 #: first word, "1The"), below a gap wider than the text's line spacing; the
 #: notes are set tighter than the text, by at least NOTE_TIGHTER points.
-_NOTE_MARKS = set("*∗†‡§‖¶\ufffd")
+#: The books run on past ¶ with single marks (2 December 2026): # ◊ ¦ ¤ •.
+_NOTE_MARKS = set("*∗†‡§‖¶#◊¦¤•\ufffd")
 NOTE_TIGHTER = 1.5
 #: What PDFKit gives for a character the font has no glyph for.
 MISSING = "\ufffd"

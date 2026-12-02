@@ -3,7 +3,7 @@
 import pytest
 
 from tests.test_layout import line, page
-from texcheck.checks import STAGES, layout
+from texcheck.checks import layout
 from texcheck.groups import group_findings
 from texcheck.report import Style, print_report, print_summary
 from texcheck.run import Options, check_file
@@ -55,5 +55,5 @@ def test_no_findings_keeps_one_layout_group(tmp_path, monkeypatch):
     tex.write_text("\\begin{document}\nHello there.\n\\end{document}\n")
     (tmp_path / "doc.pdf").write_bytes(b"%PDF")
     monkeypatch.setattr(layout.pdfwords, "read", lambda pdf, **kw: [page(line(600, "Hello there.", full=False))])
-    groups = group_findings(check_file(tex, STAGES[-1:], Options(), gazetteer=None))
+    groups = group_findings(check_file(tex, [layout], Options(), gazetteer=None))
     assert [g.key for g in groups] == ["layout"]

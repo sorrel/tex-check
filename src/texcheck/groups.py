@@ -60,8 +60,17 @@ LAYOUT_GROUPS = [
     ("above", "Word above itself", "squarely on top of the same word"),
 ]
 
+#: The fonts stage's groups, worst first, keyed by the finding's kind.
+FONT_GROUPS = [
+    ("unembedded", "Fonts not embedded", "printer substitutes"),
+    ("bitmap", "Bitmap fonts", "may print blurred"),
+    ("emoji", "Colour emoji", "may not print"),
+    ("other-font", "Characters in another font", "check it prints"),
+    ("truetype", "TrueType fonts", "check a printed proof"),
+]
+
 #: Stages whose findings are split into groups by kind, and those groups.
-_KINDS = {"layout": LAYOUT_GROUPS, "languagetool": LANGUAGETOOL_GROUPS}
+_KINDS = {"layout": LAYOUT_GROUPS, "languagetool": LANGUAGETOOL_GROUPS, "fonts": FONT_GROUPS}
 
 #: Reasons that outweigh another dictionary's say-so: macOS accepts
 #: "Ziggys" and "practiced", but they are still worth a look.

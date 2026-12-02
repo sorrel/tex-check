@@ -4,7 +4,7 @@ Proofreads the prose in LaTeX files, in stages: **repeats** ("the the"),
 **near-repeats** (the same longer word again within a few words),
 **punctuation** (double spaces, stray/doubled marks, words run together,
 brackets), **spelling** (aspell, `en_GB-ise`), **grammar** (rule-based
-heuristics), **languagetool**, **tense**, **layout** (the PDF). Python 3.14+, stdlib
+heuristics), **languagetool**, **tense**, **layout** (the PDF), **fonts** (the PDF's fonts). Python 3.14+, stdlib
 only; external tools: aspell (`brew install aspell`) and, optionally,
 LanguageTool (`brew install languagetool`, brings its own Java 17). 3.14 reads annotations lazily, so a class can name
 itself in a hint without quotes or `Self`.
@@ -175,6 +175,13 @@ itself in a hint without quotes or `Self`.
   paragraph's last `STUB_LINES` (3) lines is reported with the widows.
 - Missing characters: PDFKit gives U+FFFD for a glyph the font lacks
   (Charter has no `\textbardbl`, the books' fourth footnote mark).
+
+## Fonts (added 2 December 2026)
+
+- After a printer dropped italic "e". `pdffonts.py` reads the PDF's fonts
+  (stdlib only); `checks/fonts.py` reports unembedded, bitmap, emoji,
+  other-font characters (where used) and TrueType fonts.
+- macOS-resaved PDFs (Quartz) turn every font into TrueType subsets.
 
 ## LanguageTool (added 25 November 2026)
 
