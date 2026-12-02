@@ -119,6 +119,11 @@ itself in a hint without quotes or `Self`.
   dialect and invented words; personal (`words.txt` here, gitignored since the repository went
   public: adds are often names) for good
   words everywhere. Bootstrap a book's with `--list-unknown`, then prune.
+- Saved files say what they are (asked for 1 December 2026): each word
+  list starts with a header naming which list it is, what it is for and
+  what writes it (`wordlists.BOOK_HEADER` / `PERSONAL_HEADER`; the old
+  one-line header is replaced on the next add); the done log's first line
+  is `{"about": ..., "created": ...}`, which `entries` skips.
 - Grouping heuristics were tuned on a real 3,400-line book (22 November
   2026: 209 words → typos 49, other 7, quotes 21, bold 20, names 55,
   variants 57). Variants must be tested after quotes and bold: aspell splits almost
@@ -223,7 +228,10 @@ its absence would publish it.
   title with fewer than `LINES_UNDER_TITLE` (3) lines below it when the
   text goes on overleaf; a `\part`'s page (grey in house style; the books
   are `openany`) on an even PDF page. Part pages are found by their text
-  alone on a page, not by colour, and point at the `\part` itself. Both
+  alone on a page, not by colour, and point at the `\part` itself.
+  A blank page after a part page is reported too (`part-blank`, asked for
+  2 December 2026): the text may start on the left-hand page overleaf. Not
+  when another part page follows, as the blank keeps that on the right. Both
   test books: none of either (nearest heading 5 lines up; all parts odd).
 
 ## Running

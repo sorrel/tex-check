@@ -47,6 +47,7 @@ MAC_ONLY = "only this Mac knows it"
 LAYOUT_GROUPS = [
     ("missing-glyph", "Missing characters", "the font has no glyph for them: they print as boxes"),
     ("part-left", "Part pages on the left", "a part's own page should be a right-hand one"),
+    ("part-blank", "Blank pages after part pages", "not needed: the text can start on the page overleaf"),
     ("title-foot", "Headings at the foot of a page", "fewer than three lines of text below before the page turns"),
     ("widow", "Last lines alone at the top", "a paragraph's last line carried over to the next page"),
     ("orphan", "First lines alone at the foot", "a paragraph's first line left behind on the page before"),
