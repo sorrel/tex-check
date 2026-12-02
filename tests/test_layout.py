@@ -541,3 +541,9 @@ def test_a_page_holding_only_a_paragraphs_last_lines():
 def test_a_page_of_a_few_lines_that_goes_on_is_not_a_stub():
     pages = [_full_page(), page(line(600, FULL), line(588, FULL))]
     assert [h for h in layout.find(pages) if h.kind == "widow"] == []
+
+
+def test_the_marks_after_paragraph_start_a_footnote_too():
+    """The books run on past ¶ with single marks (2 December 2026)."""
+    find = importlib.import_module("texcheck.checks.layout.find")
+    assert all(find._starts_note(mark + "The") for mark in "#◊¦¤•")

@@ -79,6 +79,8 @@ class _Printer:
             print_spelling_note(self.run.stats.get(name, {}), s)
         elif name == "layout":
             print_layout_note(self.run.stats.get(name, {}), s)
+        elif name == "fonts":
+            print_fonts_note(self.run.stats.get(name, {}), s)
         if hidden:
             print(f"  {s.dim(f'{hidden} marked OK in tex-check-done.jsonl')}")
         if not n:
@@ -208,6 +210,19 @@ def print_layout_note(stats: dict, style: Style) -> None:
         print(f"  {style.yellow('note:')} {style.dim('the PDF is older than the .tex: typeset it again')}")
     if n := stats.get("unmatched"):
         print(f"  {style.dim(f'{n} not matched to the source (contents, footnotes, or text changed since)')}")
+
+
+def print_fonts_note(stats: dict, style: Style) -> None:
+    """The book's own font, and fonts used only outside the text."""
+    if stats.get("stale"):
+        print(f"  {style.yellow('PDF older than .tex')}")
+    if main := stats.get("main"):
+        print(f"  {style.dim('font')} {main}")
+    for name, used in stats.get("outside", {}).items():
+        if used["emoji"]:
+            print(f"  {style.yellow('colour emoji outside the text:')} {used['chars']}")
+        else:
+            print(f"  {style.dim(f'{name} outside the text:')} {used['chars']}")
 
 
 def print_spelling_note(stats: dict, style: Style) -> None:
