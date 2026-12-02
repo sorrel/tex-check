@@ -23,8 +23,28 @@ from . import places
 BOOK_NAME = "tex-check-words.txt"
 PERSONAL_NAME = "words.txt"
 
-#: The first line of a list tex-check creates.
-HEADER = "# tex-check word list: one word per line, '#' starts a comment"
+#: The one-line header lists had before 1 December 2026; replaced on the next write.
+OLD_HEADER = "# tex-check word list: one word per line, '#' starts a comment"
+
+_EDITING = (
+    "# Written by tex-check (\"{button}\" in tex-check --web); safe to edit by hand.\n"
+    "# One word per line, any case; '#' starts a comment.\n"
+)
+
+#: What each list is for and where it came from, at the top of the file.
+BOOK_HEADER = (
+    "# tex-check word list for the book beside it: words its spelling check\n"
+    "# accepts in this book only (names of people and places in it, dialect,\n"
+    "# invented words). Elsewhere they are still checked.\n"
+    + _EDITING.format(button="Add for this book")
+    + "# Words wanted in every document go in tex-check's personal words.txt.\n"
+)
+PERSONAL_HEADER = (
+    "# tex-check personal word list: words its spelling check accepts in every\n"
+    "# document (good English aspell's en_GB dictionary lacks, and brands).\n"
+    + _EDITING.format(button="Add everywhere")
+    + "# Names and dialect for one book go in that book's tex-check-words.txt.\n"
+)
 
 _REPO = Path(__file__).resolve().parents[2]
 
@@ -42,6 +62,28 @@ def personal_file() -> Path:
     if (_REPO / "pyproject.toml").is_file():
         return _REPO / PERSONAL_NAME
     return places.data_dir() / PERSONAL_NAME
+
+
+def header_for(path: Path) -> str:
+    """The header a list at `path` should start with."""
+    return BOOK_HEADER if path.name == BOOK_NAME else PERSONAL_HEADER
+
+
+def describe(path: Path) -> bool:
+    """Give the list at `path` its header, replacing the old one-liner.
+
+    True if the file changed. Words and comments of one's own are kept.
+    """
+    if not path.is_file():
+        return False
+    text = path.read_text(encoding="utf-8")
+    header = header_for(path)
+    if text.startswith(header):
+        return False
+    if text.startswith(OLD_HEADER):
+        text = text[len(OLD_HEADER):].lstrip("\n")
+    path.write_text(header + text, encoding="utf-8")
+    return True
 
 
 def load(paths: list[Path]) -> set[str]:
@@ -66,7 +108,8 @@ def append_word(path: Path, word: str) -> bool:
     if word.lower() in load([path]):
         return False
     path.parent.mkdir(parents=True, exist_ok=True)
-    existing = path.read_text(encoding="utf-8") if path.is_file() else HEADER + "\n"
+    describe(path)
+    existing = path.read_text(encoding="utf-8") if path.is_file() else header_for(path)
     if existing and not existing.endswith("\n"):
         existing += "\n"
     path.write_text(existing + word + "\n", encoding="utf-8")
