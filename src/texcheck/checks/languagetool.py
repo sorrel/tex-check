@@ -20,8 +20,13 @@ alone: style suggestions (VERSE_FREE categories: "summertime" → "summer"),
 comma suggestions, lower-case line starts, and brackets or quotes "unpaired"
 because they close lines later (the punctuation stage pairs those). Mistakes
 stay: grammar, typos, doubled marks (",,"), spacing.
+
+No comma before "and" or "but" is house style (6 December 2026): that
+suggestion is kept only for a run-on, where both clauses run to
+`RUN_ON_WORDS` words or more without a mark.
 """
 
+import re
 from bisect import bisect_right
 from concurrent.futures import ThreadPoolExecutor
 
@@ -55,6 +60,12 @@ DISABLED_CATEGORIES = (
 #: characters keeps each answer quick; a few run at once.
 CHUNK = 20_000
 AT_ONCE = 4
+
+#: "Comma before and/but" is shown only when the clauses either side are
+#: at least this many words long, counted to the nearest mark or paragraph break.
+RUN_ON_WORDS = 15
+_CLAUSE_END = re.compile(r"[.!?;:,()\u2014\u2013\u201c\u201d]|--+|\n\n")
+_WORDS = re.compile(r"\w+(?:['\u2019]\w+)*")
 
 _STYLE_CATEGORIES = {"PUNCTUATION", "REPETITIONS_STYLE", "STYLE", "REDUNDANCY",
                      "PLAIN_ENGLISH", "WIKIPEDIA", "CREATIVE_WRITING", "TEXT_ANALYSIS"}
@@ -112,12 +123,22 @@ def run(prose, settings) -> list[Finding]:
             rule = m["rule"]
             if free_in_verse(rule["id"], rule["category"]["id"]) and _within(verse, start):
                 continue
+            if rule["id"].startswith("COMMA_COMPOUND_SENTENCE") and not run_on(text, start, end):
+                continue
             found.append(Finding(
                 NAME, start, end, m["message"],
                 suggestions=[r["value"] for r in m["replacements"][:3]],
                 group=kind_of(rule["id"], rule["category"]["id"]),
             ))
     return found
+
+
+def run_on(text: str, start: int, end: int) -> bool:
+    """Whether the clauses either side of text[start:end] (" and") are both
+    long enough that a missing comma is worth a mention."""
+    before = _CLAUSE_END.split(text[max(0, start - 600):start])[-1]
+    after = _CLAUSE_END.split(text[end:end + 600])[0]
+    return min(len(_WORDS.findall(before)), len(_WORDS.findall(after))) >= RUN_ON_WORDS
 
 
 def _within(spans: list[tuple[int, int]], at: int) -> bool:

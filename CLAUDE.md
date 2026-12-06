@@ -196,6 +196,11 @@ itself in a hint without quotes or `Self`.
   Rules that duplicate other stages are off (spelling, "the the", double
   spaces, names), and so is Oxford -ize, which contradicts the house -ise.
   Matches wholly in bold (names, titles) are dropped.
+- Comma before "and"/"but" (`COMMA_COMPOUND_SENTENCE*`, 6 December 2026):
+  the user leaves it out by choice, so it is shown only for a run-on, with
+  both clauses `RUN_ON_WORDS` (15) words or more to the nearest mark
+  (`run_on`). On the two test books, 674 of these went down to 0. At 12, the
+  2 that got through were not real run-ons.
 - Four groups by `kind_of(rule, category)`, all shown (the user's choice):
   grammar and typos 69, British usage 27, hyphens/compounds/accents 68,
   commas and style 626 on the test book. Unknown rules count as grammar.
