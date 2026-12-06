@@ -24,6 +24,12 @@ stay: grammar, typos, doubled marks (",,"), spacing.
 No comma before "and" or "but" is house style (6 December 2026): that
 suggestion is kept only for a run-on, where both clauses run to
 `RUN_ON_WORDS` words or more without a mark.
+
+Also dropped (`misread`, 6 December 2026): a place's own name for its
+English one (Nürnberg → Nuremberg), capitals for a phrase whose first word
+is already capitalised ("Brighton beach") or only "the" or a compass word
+("northern Europe"), and anything just before a bold title starting with an
+article ("whose \\textbf{The Demon Haunted World}").
 """
 
 import re
@@ -32,6 +38,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from .. import languagetool
 from ..findings import Finding, Skipped
+from ..places import is_place
 from ..prose import BREAK, verse_spans
 
 NAME = "languagetool"
@@ -66,6 +73,10 @@ AT_ONCE = 4
 RUN_ON_WORDS = 15
 _CLAUSE_END = re.compile(r"[.!?;:,()\u2014\u2013\u201c\u201d]|--+|\n\n")
 _WORDS = re.compile(r"\w+(?:['\u2019]\w+)*")
+
+_ARTICLES = {"The", "A", "An"}
+_LOWER_BY_CHOICE = {"the", "northern", "southern", "eastern", "western", "central",
+                    "north", "south", "east", "west"}
 
 _STYLE_CATEGORIES = {"PUNCTUATION", "REPETITIONS_STYLE", "STYLE", "REDUNDANCY",
                      "PLAIN_ENGLISH", "WIKIPEDIA", "CREATIVE_WRITING", "TEXT_ANALYSIS"}
@@ -125,6 +136,8 @@ def run(prose, settings) -> list[Finding]:
                 continue
             if rule["id"].startswith("COMMA_COMPOUND_SENTENCE") and not run_on(text, start, end):
                 continue
+            if misread(prose, start, end, rule["id"], m["replacements"], settings.places):
+                continue
             found.append(Finding(
                 NAME, start, end, m["message"],
                 suggestions=[r["value"] for r in m["replacements"][:3]],
@@ -139,6 +152,25 @@ def run_on(text: str, start: int, end: int) -> bool:
     before = _CLAUSE_END.split(text[max(0, start - 600):start])[-1]
     after = _CLAUSE_END.split(text[end:end + 600])[0]
     return min(len(_WORDS.findall(before)), len(_WORDS.findall(after))) >= RUN_ON_WORDS
+
+
+def misread(prose, start: int, end: int, rule: str, replacements: list[dict],
+            places: set[str] | None) -> bool:
+    """Whether a match is LanguageTool misreading a choice the writer made."""
+    hit = prose.text[start:end]
+    first = replacements[0]["value"] if replacements else ""
+    if rule == "EN_SPECIFIC_CASE":
+        word = hit.split()[0] if hit.split() else ""
+        return word[:1].isupper() or word in _LOWER_BY_CHOICE
+    swap = rule.startswith("EN_SIMPLE_REPLACE_") or rule == hit.upper()
+    if (swap and " " not in hit and hit[:1].isupper() and first[:1].isupper()
+            and (is_place(hit, places) if places else not hit.isascii())):
+        return True  # a place's own name: Nürnberg, Köln, Wien
+    after = _NEXT_WORD.match(prose.text, end)
+    return bool(after and after.group(1) in _ARTICLES and prose.bold[after.start(1)])
+
+
+_NEXT_WORD = re.compile(r"\s+(\w+)")
 
 
 def _within(spans: list[tuple[int, int]], at: int) -> bool:

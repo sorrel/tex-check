@@ -201,6 +201,13 @@ itself in a hint without quotes or `Self`.
   both clauses `RUN_ON_WORDS` (15) words or more to the nearest mark
   (`run_on`). On the two test books, 674 of these went down to 0. At 12, the
   2 that got through were not real run-ons.
+- Misreadings dropped (`misread`, 6 December 2026): a place's own name
+  for its English one (`EN_SIMPLE_REPLACE_*` or a rule named after the
+  word, checked against the places list; accented names without it);
+  `EN_SPECIFIC_CASE` when the first word is already capitalised ("Brighton
+  beach") or is "the" or a compass word ("northern Europe"); any match
+  just before a bold title starting with an article ("whose
+  \textbf{The ...}").
 - Four groups by `kind_of(rule, category)`, all shown (the user's choice):
   grammar and typos 69, British usage 27, hyphens/compounds/accents 68,
   commas and style 626 on the test book. Unknown rules count as grammar.
