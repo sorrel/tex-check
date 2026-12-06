@@ -209,3 +209,41 @@ def test_run_on_counts_words_to_the_nearest_mark():
     at = text.index(" and ")
     assert stage.run_on(text, at, at + 4)
     assert not stage.run_on(text.replace("w w w", "w; w w", 1), at, at + 4)
+
+
+# ── misreadings: choices the writer made ──
+
+@pytest.mark.parametrize(("source", "hit", "rule", "category", "suggestion"), [
+    ("We sat on Brighton beach all day.", "Brighton beach", "EN_SPECIFIC_CASE", "CASING",
+     "Brighton Beach"),
+    ("We walked up the Royal Mile.", "the Royal Mile", "EN_SPECIFIC_CASE", "CASING",
+     "The Royal Mile"),
+    ("Snow fell across northern Europe.", "northern Europe", "EN_SPECIFIC_CASE", "CASING",
+     "Northern Europe"),
+    ("We got a lift to Nürnberg.", "Nürnberg", "EN_SIMPLE_REPLACE_NÜRNBERG", "MISC", "Nuremberg"),
+    ("Then on to Wien by train.", "Wien", "WIEN", "GRAMMAR", "Vienna"),
+    ("I liked Ann Smith, whose \\textbf{The Long Road} was good.", "whose", "WHOSE_DT", "TYPOS",
+     "who's"),
+])
+def test_choices_are_not_reported(answers, source, hit, rule, category, suggestion):
+    answers.reply = lambda text: [match(text.index(hit), len(hit), rule, category,
+                                        replacements=(suggestion,))]
+    assert stage.run(extract(body(source)), Settings(places={"Wien", "Nürnberg"})) == []
+
+
+@pytest.mark.parametrize(("source", "hit", "rule", "category", "suggestion"), [
+    ("We looked up at the milky way.", "milky way", "EN_SPECIFIC_CASE", "CASING", "Milky Way"),
+    ("He was a big fan of Nicholas Cage.", "Nicholas Cage", "EN_SIMPLE_REPLACE_CAGE", "MISC",
+     "Nicolas Cage"),
+    ("I liked Ann Smith, whose the book was good.", "whose", "WHOSE_DT", "TYPOS", "who's"),
+])
+def test_real_slips_are_still_reported(answers, source, hit, rule, category, suggestion):
+    answers.reply = lambda text: [match(text.index(hit), len(hit), rule, category,
+                                        replacements=(suggestion,))]
+    assert len(stage.run(extract(body(source)), Settings(places={"Wien", "Cage"}))) == 1
+
+
+def test_without_the_gazetteer_only_accented_names_count_as_places(answers):
+    answers.reply = lambda text: [match(text.index("Köln"), 4, "EN_SIMPLE_REPLACE_KÖLN", "MISC",
+                                        replacements=("Cologne",))]
+    assert stage.run(extract(body("On to Köln.")), Settings()) == []
