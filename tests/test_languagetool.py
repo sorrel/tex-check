@@ -107,7 +107,7 @@ def verse_answers(text: str) -> list[dict]:
     return [match(text.index("the"), 3, "UPPERCASE_SENTENCE_START", "CASING"),
             match(text.index("summertime"), 10, "SUMMER_TIME", "REDUNDANCY"),
             match(text.index(",,"), 2, "DOUBLE_PUNCTUATION", "PUNCTUATION"),
-            match(text.index("saw"), 3, "COMMA_COMPOUND_SENTENCE", "PUNCTUATION"),
+            match(text.index("saw"), 3, "PRP_COMMA", "PUNCTUATION"),
             match(text.index("go"), 2, "HE_VERB_AGR", "GRAMMAR")]
 
 
@@ -177,3 +177,35 @@ def test_the_server_stops_if_tex_check_is_killed(tmp_path):
         time.sleep(0.05)
     os.kill(server, signal.SIGKILL)
     pytest.fail("the server outlived tex-check")
+
+
+# ── comma before "and"/"but": only for run-ons ──
+
+@pytest.mark.parametrize(("sentence", "word"), [
+    ("The kettle had boiled twice and nobody came to make the tea; we gave up.", " and nobody"),
+    ("The red bus was late again but the green one came on time for once.", " but"),
+    ("In those years the trains were slower and we read whole books on the way.", " and we"),
+    ("A gust of wind as we turned the corner and then the umbrella went.", " and then"),
+])
+def test_comma_before_and_is_dropped_between_short_clauses(answers, sentence, word):
+    answers.reply = lambda text: [match(text.index(word), 4, "COMMA_COMPOUND_SENTENCE",
+                                        "PUNCTUATION")]
+    assert stage.run(extract(body(sentence)), Settings()) == []
+
+
+def test_comma_before_and_is_kept_in_a_run_on(answers):
+    sentence = ("The tall gardener who had looked after the walled garden for as long as anyone "
+                "could say planted the last of the beans and the cook who had come from the "
+                "village on the hill many summers ago picked them before the frost.")
+    prose = extract(body(sentence))
+    answers.reply = lambda text: [match(text.index(" and the"), 4,
+                                        "COMMA_COMPOUND_SENTENCE", "PUNCTUATION")]
+    [found] = stage.run(prose, Settings())
+    assert found.group == "style"
+
+
+def test_run_on_counts_words_to_the_nearest_mark():
+    text = "One two three, " + " ".join(["w"] * 15) + " and " + " ".join(["v"] * 15) + "."
+    at = text.index(" and ")
+    assert stage.run_on(text, at, at + 4)
+    assert not stage.run_on(text.replace("w w w", "w; w w", 1), at, at + 4)
