@@ -76,6 +76,10 @@ itself in a hint without quotes or `Self`.
   brackets/quotes (`free_in_verse`); grammar, typos and ",," stay.
 - `\noindent` before a lower-case word joins its paragraph to the one
   before (text resumed after a picture or quotation), never to a heading.
+- Accents (8 December 2026): `\'e`, `\"{\i}`, `\c c` and the rest
+  (`commands.ACCENTS`) join their letter into one character (é, ï, ç) at
+  the letter's offset. Before, the accent was dropped, so LanguageTool
+  flagged "cafe" for a correctly typed `caf\'e`.
 - Footnotes are moved to the end of the prose and checked as their own
   paragraphs, so the sentence they interrupt reads whole.
 - House style bolds names (`\textbf{The The}`): bold capitalised words are

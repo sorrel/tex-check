@@ -268,3 +268,32 @@ def test_noindent_lower_case_continues_the_paragraph():
 def test_noindent_never_joins_a_heading_to_its_text():
     text = extract(body("\\section{Early days}\n\\noindent the band began")).text
     assert [p.strip() for p in text.split("\n\n") if p.strip()] == ["Early days", "the band began"]
+
+
+@pytest.mark.parametrize(("tex", "text"), [
+    (r"caf\'e", "café"),
+    (r"caf\'{e}", "café"),
+    (r"caf\' e", "café"),
+    (r"na\"{\i}ve", "naïve"),
+    (r"na\"\i ve", "naïve"),
+    (r"fa\c{c}ade", "façade"),
+    (r"fa\c cade", "façade"),
+    (r"\v{S}koda", "Škoda"),
+    (r"\`a la", "à la"),
+    (r"Erd\H{o}s", "Erdős"),
+    (r"\r{A}ngstr\"om", "Ångström"),
+])
+def test_accents_join_their_letter(tex, text):
+    assert extract(body(tex)).text.strip() == text
+
+
+def test_an_accented_letter_points_at_its_letter():
+    src = body(r"the caf\'e here")
+    prose = extract(src)
+    k = prose.text.index("é")
+    assert src[prose.offsets[k]] == "e"
+    assert src[prose.offsets[k + 1]] == " "
+
+
+def test_an_accent_on_nothing_drops_away():
+    assert extract(body(r"a\'{} b")).text.strip() == "a b"

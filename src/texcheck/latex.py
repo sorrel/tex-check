@@ -9,6 +9,8 @@
   sentence they interrupt stays whole.
 * Line breaks (\\\\), headings, environments and list items become paragraph
   breaks, which stops checks joining lyric lines or a heading to its text.
+* Accents join their letter: caf\\'e, caf\\'{e} and na\\"{\\i}ve read as
+  café and naïve.
 * \\say{..} and \\bsq{..} become curly double and single quotes.
 * Text set in \\textbf (and similar) is marked bold: the spelling stage
   skips bold names of bands, people and places.
@@ -17,8 +19,10 @@ Which command gets which treatment is in the tables of commands.py.
 """
 
 import re
+import unicodedata
 
 from .commands import (
+    ACCENTS,
     BOLD,
     BREAKS,
     DROP_ARGS,
@@ -43,6 +47,9 @@ def extract(src: str) -> Prose:
 _RESUMES = re.compile(
     r"(?:\s|\\(?:hspace\*?\{[^}]*\}|quad|qquad|enspace|enskip|thinspace|,))*[a-z]"
 )
+
+#: \\i and \\j, the dotless i and j that take an accent: \\'{\\i} is í.
+_DOTLESS = re.compile(r"\\([ij])(?![A-Za-z@])")
 
 #: Characters with no special meaning to the reader, copied as they are.
 _PLAIN = re.compile(r"[^{}%\\$~&#^_]+")
@@ -136,14 +143,48 @@ class LatexToProse:
             end = src.find("\\)" if nxt == "(" else "\\]", i + 2)
             self.emit("0" if nxt == "(" else BREAK, i)
             return self.end if end == -1 else end + 2
-        # Accents (\'e, \"{o}), \- discretionary hyphens, \/ and the like:
-        # drop the command and let the letter that follows through.
+        if nxt in ACCENTS:
+            return self.accent(nxt, i + 2)
+        # \- discretionary hyphens, \/ and the like: dropped.
         return i + 2
+
+    def accent(self, mark: str, j: int) -> int:
+        """An accent (\\'e, \\"{o}, \\c c, \\'{\\i}) on the letter after it:
+        the accented letter, at the letter's offset. Anything else after the
+        accent is read as usual."""
+        found = self._accented(j)
+        if found is None:
+            return j
+        letter, at, end = found
+        self.emit(unicodedata.normalize("NFC", letter + ACCENTS[mark]), at)
+        return end
+
+    def _accented(self, j: int) -> tuple[str, int, int] | None:
+        """(letter, offset, end) of an accent's argument starting at j:
+        a letter, \\i or \\j, maybe in braces."""
+        src = self.src
+        j = self.skip_ws(j)
+        if braced := self._opens(j):
+            j = self.skip_ws(j + 1)
+        if dotless := _DOTLESS.match(src, j, self.end):
+            letter, end = dotless.group(1), self.skip_space_after_word(dotless.end())
+        elif j < self.end and src[j].isalpha():
+            letter, end = src[j], j + 1
+        else:
+            return None
+        if braced:
+            end = self.skip_ws(end)
+            if end >= self.end or src[end] != "}":
+                return None
+            end += 1
+        return letter, j, end
 
     def dispatch(self, name: str, i: int, j: int) -> int:
         """The control word `name` at i, its arguments starting at j."""
         if name in ("begin", "end"):
             return self.environment(name, i, j)
+        if name in ACCENTS:
+            return self.accent(name, j)
         if name == "noindent":
             return self._noindent(i, j)
         for table, handler in self._HANDLERS:
