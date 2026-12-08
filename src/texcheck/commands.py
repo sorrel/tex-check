@@ -66,7 +66,16 @@ MACROS = {
     "TeX": "TeX", "copyright": "©", "textendash": "–", "textemdash": "—",
     "textquoteright": "’", "textquoteleft": "‘", "ss": "ß", "ae": "æ",
     "oe": "œ", "AE": "Æ", "OE": "Œ", "o": "ø", "O": "Ø", "aa": "å", "l": "ł",
+    "i": "i", "j": "j",
     "pounds": "£", "textpounds": "£", "euro": "€", "S": "§", "P": "¶",
+}
+
+# Accents, by command, as the combining mark they put on the next letter:
+# \'e is é, \c{c} is ç. The reader joins the two into one character.
+ACCENTS = {
+    "'": "\u0301", "`": "\u0300", "^": "\u0302", '"': "\u0308", "~": "\u0303",
+    "=": "\u0304", ".": "\u0307", "c": "\u0327", "v": "\u030c", "u": "\u0306",
+    "H": "\u030b", "r": "\u030a", "k": "\u0328", "d": "\u0323", "b": "\u0331",
 }
 
 #: Every command the extractor knows by name, three letters or more. Used to
