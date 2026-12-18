@@ -104,13 +104,14 @@ def _word_end(text: str, i: int, ceiling: int) -> int:
 
 
 def unique_phrase(text: str, line: int, col: int = 1) -> str:
-    """The shortest phrase from line:col (growing right, then left) found once in text.
+    """The shortest phrase from line:col (growing right, then left) found once in text, ignoring case.
 
     It stays on the one source line, grows a whole word at a time, and never
     starts or ends with a space. If nothing on the line is unique it returns
     the longest candidate, which at least reaches the right paragraph.
     """
     pos = offset_of(text, line, col)
+    folded = text.casefold()  # Texifier's find ignores case
     line_start = text.rfind("\n", 0, pos) + 1
     line_end = text.find("\n", pos)
     line_end = len(text) if line_end == -1 else line_end
@@ -127,7 +128,7 @@ def unique_phrase(text: str, line: int, col: int = 1) -> str:
         if len(phrase) > MAX_PHRASE:
             return best or phrase[:MAX_PHRASE]
         best = phrase
-        if len(phrase) >= MIN_PHRASE and text.count(phrase) == 1:
+        if len(phrase) >= MIN_PHRASE and folded.count(phrase.casefold()) == 1:
             return phrase
 
 
