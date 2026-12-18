@@ -80,6 +80,10 @@ itself in a hint without quotes or `Self`.
   (`commands.ACCENTS`) join their letter into one character (é, ï, ç) at
   the letter's offset. Before, the accent was dropped, so LanguageTool
   flagged "cafe" for a correctly typed `caf\'e`.
+  aspell's en_GB has no accented words at all, so for "clichès" it can
+  only suggest "cliches" (18 December 2026). The word's accented forms in
+  the word lists and the larger British list now come first
+  (`spelling.with_accents`), described as "é for è".
 - Footnotes are moved to the end of the prose and checked as their own
   paragraphs, so the sentence they interrupt reads whole.
 - House style bolds names (`\textbf{The The}`): bold capitalised words are

@@ -220,6 +220,16 @@ def test_a_fragment_passes_when_the_whole_word_is_known(monkeypatch):
 
 
 @needs_aspell
+def test_the_right_accent_is_suggested_first(monkeypatch, tmp_path):
+    from texcheck import dictionaries
+    monkeypatch.setattr(dictionaries, "load", lambda path=None: {"cliches", "clichés"})
+    words = tmp_path / "w.txt"
+    words.write_text("Zébràs\n")
+    found = spelling.run(extract(body(r"the clich\`es, Zèbras and ZEBRAS")), Settings(wordlists=[words]))
+    assert [(f.message, f.suggestions[0]) for f in found] == [("clichès", "clichés"), ("Zèbras", "Zébràs")]
+
+
+@needs_aspell
 def test_macos_and_word_lists_vouch_for_compounds(monkeypatch, tmp_path):
     from texcheck import dictionaries
     monkeypatch.setattr(dictionaries, "ask_macos",
