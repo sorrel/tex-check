@@ -26,6 +26,7 @@ knew each is left in the stats for `groups` to sort by.
 import re
 import shutil
 import subprocess
+import unicodedata
 
 from .. import dictionaries
 from ..findings import Finding, Skipped
@@ -57,6 +58,32 @@ ALWAYS_ACCEPT = {
 
 #: A word and the hyphenated words joined to it: "well-to-do".
 COMPOUND = re.compile(rf"{WORD.pattern}(?:[-‐]{WORD.pattern})+")
+
+
+def plain(word: str) -> str:
+    """The word lower-cased and without accents: clichès → cliches."""
+    letters = unicodedata.normalize("NFKD", word.lower())
+    return unicodedata.normalize("NFC", "".join(ch for ch in letters if not unicodedata.combining(ch)))
+
+
+def accented(known: set[str]) -> dict[str, list[str]]:
+    """{plain form: the known words with accents that fold to it}."""
+    forms: dict[str, list[str]] = {}
+    for word in sorted(known):
+        if not word.isascii() and (base := plain(word)) != word:
+            forms.setdefault(base, []).append(word)
+    return forms
+
+
+def with_accents(word: str, suggestions: list[str], forms: dict[str, list[str]]) -> list[str]:
+    """aspell's suggestions with the word's known accented forms first.
+
+    aspell's en_GB dictionary has no accented words at all, so for "clichès"
+    it can only offer "cliches", never "clichés".
+    """
+    right = [form[0].upper() + form[1:] if word[0].isupper() else form
+             for form in forms.get(plain(word), []) if form != word.lower()]
+    return right + [s for s in suggestions if s not in right]
 
 
 class SpellerMissing(Skipped):
@@ -165,6 +192,8 @@ def run(prose, settings) -> list[Finding]:
     if settings.macos and unknown:
         settings.progress(f"Spelling: asking macOS's dictionary about {len(unknown):,} words")
     macos = dictionaries.ask_macos(sorted(unknown)) if settings.macos else set()
+    forms = accented(accepted | (british or set()))
+    unknown = {word: with_accents(word, hints, forms) for word, hints in unknown.items()}
     settings.stats[NAME] = {
         "places": len(places),
         "gazetteer": settings.places is not None,

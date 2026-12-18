@@ -20,6 +20,8 @@ from texcheck.differences import describe, marked
     ("heathland", "heath land", "space added"),
     ("ensuite", "en-suite", "hyphen added"),
     ("dénouement", "denouement", "no accent on e"),
+    ("clichès", "clichés", "é for è"),
+    ("cafe", "café", "accent on é"),
     ("accomodate", "accommodate", "missing an m"),
     ("untill", "until", "extra l"),
     ("tomatos", "tomatoes", "missing an e"),

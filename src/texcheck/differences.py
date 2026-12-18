@@ -93,10 +93,21 @@ def describe(word: str, suggestion: str) -> str:
 
 
 def _accent_note(word: str, suggestion: str) -> str:
-    """"no accent on e" or "accent on é": the two differ only in accents."""
-    if accented := [ch for ch in word if _strip_accents(ch) != ch]:
-        return "no accent on " + ", ".join(_strip_accents(ch) for ch in accented)
-    return "accent on " + ", ".join(ch for ch in suggestion if _strip_accents(ch) != ch)
+    """"no accent on e", "accent on é" or "é for è": the two differ only in accents."""
+    word, suggestion = unicodedata.normalize("NFC", word), unicodedata.normalize("NFC", suggestion)
+    if len(word) != len(suggestion):
+        return "accent differs"
+    notes = []
+    for old, new in zip(word.lower(), suggestion.lower(), strict=True):
+        if old == new:
+            continue
+        if _strip_accents(new) == new:
+            notes.append(f"no accent on {new}")
+        elif _strip_accents(old) == old:
+            notes.append(f"accent on {new}")
+        else:
+            notes.append(f"{new} for {old}")
+    return ", ".join(notes)
 
 
 def _case_edits(word: str, suggestion: str) -> list[str]:
