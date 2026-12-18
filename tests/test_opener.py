@@ -79,3 +79,11 @@ def test_open_at_takes_the_phrase_from_given_text(tmp_path):
     run = FakeRun()
     open_at(tex, 2, 12, run=run, text=TEXT)
     assert run.calls[1][-1].startswith("was was")
+
+
+def test_phrase_is_unique_ignoring_case():
+    # Texifier's find ignores case, so "Channel Tunnel" elsewhere would catch it.
+    text = "We'd never been in the Channel Tunnel then.\nbefore the channel tunnel opened, so we\n"
+    phrase = unique_phrase(text, 2, 12)
+    assert text.lower().count(phrase.lower()) == 1
+    assert phrase.startswith("channel tunnel")
