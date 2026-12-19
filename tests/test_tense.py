@@ -85,5 +85,6 @@ def test_sentences_find_their_place_in_the_text():
 
 
 @pytest.mark.skipif(not shutil.which("languagetool"), reason="LanguageTool not installed")
+@pytest.mark.slow
 def test_the_real_tagger():
     assert "walk/VBD" in lt.tag("We walked home.")

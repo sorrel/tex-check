@@ -139,6 +139,7 @@ def test_not_installed_is_a_skip(monkeypatch):
 # ── the real server (slow: starts Java) ──
 
 @pytest.mark.skipif(not shutil.which("languagetool-server"), reason="LanguageTool not installed")
+@pytest.mark.slow
 def test_the_local_server_checks_text():
     matches = lt.check("I didn't understood why.", language="en-GB")
     assert any(m["rule"]["id"] == "AUXILIARY_DO_WITH_INCORRECT_VERB_FORM" for m in matches)

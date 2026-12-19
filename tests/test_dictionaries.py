@@ -57,6 +57,7 @@ def test_macos_failure_or_other_systems_give_nothing():
 
 
 @pytest.mark.skipif(sys.platform != "darwin", reason="macOS only")
+@pytest.mark.slow
 def test_real_macos_is_british():
     known = dictionaries.ask_macos(["colour", "color", "laundrette", "lyrca"], run=subprocess.run)
     assert known == {"colour", "laundrette"}
