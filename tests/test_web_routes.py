@@ -136,3 +136,37 @@ def test_done_and_undo_routes(router):
 
 def test_undo_unknown_is_404(router):
     assert call(router, "/api/undo", "POST", {"entry": "nope"}).status == 404
+
+
+def test_fix_route_writes_the_file(router):
+    item, use = first_use(router)
+    reply = call(router, "/api/fix", "POST", {"use": use["id"], "suggestion": 0})
+    assert json.loads(reply.body) == {"ok": True}
+    assert item["suggestions"][0]["text"] in router.session.path.read_text()
+
+
+def test_fix_route_bad_body_is_400(router):
+    _, use = first_use(router)
+    for body in ({"use": use["id"]}, {"use": use["id"], "suggestion": "0"},
+                 {"use": use["id"], "suggestion": 99}, {"suggestion": 0}):
+        assert call(router, "/api/fix", "POST", body).status == 400
+
+
+def test_fix_route_conflict_is_412(router):
+    _, use = first_use(router)
+    router.session.path.write_text(router.session.path.read_text() + "% saved elsewhere\n")
+    reply = call(router, "/api/fix", "POST", {"use": use["id"], "suggestion": 0})
+    assert reply.status == 412
+    assert "re-check" in json.loads(reply.body)["error"]
+
+
+def test_fix_route_stale_is_409(router):
+    assert call(router, "/api/fix", "POST", {"use": "old", "suggestion": 0}).status == 409
+
+
+def test_undo_of_a_lost_fix_is_412(router):
+    _, use = first_use(router)
+    call(router, "/api/fix", "POST", {"use": use["id"], "suggestion": 0})
+    router.session.path.write_text("\\begin{document}\nRewritten.\n\\end{document}\n")
+    entry = json.loads(call(router, "/api/done").body)["done"][0]
+    assert call(router, "/api/undo", "POST", {"entry": entry["id"]}).status == 412
