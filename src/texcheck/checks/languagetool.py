@@ -159,6 +159,8 @@ def misread(prose, start: int, end: int, rule: str, replacements: list[dict],
     """Whether a match is LanguageTool misreading a choice the writer made."""
     hit = prose.text[start:end]
     first = replacements[0]["value"] if replacements else ""
+    if rule == "ROOM_COMPOUNDS":
+        return hit.split()[0].lower() in OPEN_ROOMS
     if rule == "EN_SPECIFIC_CASE":
         word = hit.split()[0] if hit.split() else ""
         return word[:1].isupper() or word in _LOWER_BY_CHOICE
@@ -171,6 +173,11 @@ def misread(prose, start: int, end: int, rule: str, replacements: list[dict],
 
 
 _NEXT_WORD = re.compile(r"\s+(\w+)")
+
+#: "tea rooms": ROOM_COMPOUNDS wants these solid, but British usage writes
+#: them open as often as not. "bed room", "class room" are still reported.
+OPEN_ROOMS = {"tea", "club", "pool", "lunch", "sales", "coat", "bar", "gun", "tool",
+              "court", "news", "leg"}
 
 
 def _within(spans: list[tuple[int, int]], at: int) -> bool:

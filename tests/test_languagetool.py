@@ -224,6 +224,7 @@ def test_run_on_counts_words_to_the_nearest_mark():
     ("Then on to Wien by train.", "Wien", "WIEN", "GRAMMAR", "Vienna"),
     ("I liked Ann Smith, whose \\textbf{The Long Road} was good.", "whose", "WHOSE_DT", "TYPOS",
      "who's"),
+    ("Cakes in genteel tea rooms.", "tea rooms", "ROOM_COMPOUNDS", "COMPOUNDING", "tearooms"),
 ])
 def test_choices_are_not_reported(answers, source, hit, rule, category, suggestion):
     answers.reply = lambda text: [match(text.index(hit), len(hit), rule, category,
@@ -236,6 +237,7 @@ def test_choices_are_not_reported(answers, source, hit, rule, category, suggesti
     ("He was a big fan of Nicholas Cage.", "Nicholas Cage", "EN_SIMPLE_REPLACE_CAGE", "MISC",
      "Nicolas Cage"),
     ("I liked Ann Smith, whose the book was good.", "whose", "WHOSE_DT", "TYPOS", "who's"),
+    ("Up to the bed room.", "bed room", "ROOM_COMPOUNDS", "COMPOUNDING", "bedroom"),
 ])
 def test_real_slips_are_still_reported(answers, source, hit, rule, category, suggestion):
     answers.reply = lambda text: [match(text.index(hit), len(hit), rule, category,
