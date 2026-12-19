@@ -1,7 +1,10 @@
+import shutil
 import subprocess
 from pathlib import Path
 
-from texcheck.opener import open_at, parse_location, unique_phrase
+import pytest
+
+from texcheck.opener import FIND_SCRIPT, open_at, parse_location, unique_phrase
 
 TEXT = (
     "The sun was warm and the sun was out.\n"
@@ -87,3 +90,20 @@ def test_phrase_is_unique_ignoring_case():
     phrase = unique_phrase(text, 2, 12)
     assert text.lower().count(phrase.lower()) == 1
     assert phrase.startswith("channel tunnel")
+
+
+def test_window_query_is_retried():
+    # A System Events launched by this very script answers -600 at first
+    # (19 December 2026): the query must sit in a try inside the wait loop.
+    script = FIND_SCRIPT.format(app="Texifier")
+    loop = script.index("repeat 40 times")
+    query = script.index("windows whose subrole")
+    assert loop < script.rindex("try", loop, query) < query
+
+
+@pytest.mark.skipif(not shutil.which("osacompile"), reason="macOS only")
+def test_find_script_compiles(tmp_path):
+    out = tmp_path / "find.scpt"
+    result = subprocess.run(["osacompile", "-o", str(out), "-e", FIND_SCRIPT.format(app="Texifier")],
+                            capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr

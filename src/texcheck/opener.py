@@ -55,8 +55,15 @@ on run argv
     tell application "{app}" to activate
     tell application "System Events"
         tell process "{app}"
+            set lastError to ""
             repeat 40 times -- up to about 4 seconds for the document to open
-                repeat with docWindow in (windows whose subrole is "AXStandardWindow")
+                try -- System Events just launched answers -600 for a moment
+                    set docWindows to (windows whose subrole is "AXStandardWindow")
+                on error message
+                    set lastError to " (" & message & ")"
+                    set docWindows to {{}}
+                end try
+                repeat with docWindow in docWindows
                     try
                         set editorPane to text area "Editor" of splitter group 1 of docWindow
                         if value of static text 1 of toolbar 1 of editorPane is fileName then
@@ -76,7 +83,7 @@ on run argv
                 end repeat
                 delay 0.1
             end repeat
-            error "no Texifier window is showing " & fileName
+            error "no Texifier window is showing " & fileName & lastError
         end tell
     end tell
 end run
