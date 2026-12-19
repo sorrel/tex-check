@@ -16,6 +16,7 @@ import threading
 import time
 from pathlib import Path
 
+from ..fixes import Conflict
 from .security import (
     SECURITY_HEADERS,
     Request,
@@ -61,6 +62,8 @@ class Router:
             return self._open(request)
         if method == "POST" and path == "/api/words":
             return self._words(request)
+        if method == "POST" and path == "/api/fix":
+            return self._fix(request)
         if method == "POST" and path == "/api/ok":
             return self._ok(request)
         if method == "GET" and path == "/api/done":
@@ -94,6 +97,21 @@ class Router:
             return Response.json({"error": str(err)}, status=400)
         return Response.json({"removed": removed})
 
+    def _fix(self, request: Request) -> Response:
+        body = _body(request)
+        choice = body.get("suggestion") if body else None
+        if body is None or not isinstance(body.get("use"), str) or type(choice) is not int:
+            return Response.json({"error": "expected {\"use\": id, \"suggestion\": n}"}, status=400)
+        try:
+            self.session.fix(body["use"], choice)
+        except StaleId:
+            return Response.json({"error": _STALE}, status=409)
+        except Conflict as err:  # 412, not 409: the page keeps its list
+            return Response.json({"error": str(err)}, status=412)
+        except ValueError as err:
+            return Response.json({"error": str(err)}, status=400)
+        return Response.json({"ok": True})
+
     def _ok(self, request: Request) -> Response:
         body = _body(request)
         if body is None or not isinstance(body.get("use"), str):
@@ -112,6 +130,8 @@ class Router:
             self.session.undo(body["entry"])
         except KeyError:
             return Response.json({"error": "no such action"}, status=404)
+        except ValueError as err:  # a fix that is no longer there to undo
+            return Response.json({"error": str(err)}, status=412)
         return Response.json({"ok": True})
 
     def _static(self, path: str) -> Response:

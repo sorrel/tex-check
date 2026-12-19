@@ -70,6 +70,8 @@ button {
 }
 button:hover { background: var(--tint); border-color: var(--act); }
 button:disabled { opacity: 0.5; cursor: default; }
+button.fix { color: var(--paper); background: var(--act); border-color: var(--act); }
+button.fix:hover { opacity: 0.88; background: var(--act); }
 
 kbd {
   font-family: var(--mono);

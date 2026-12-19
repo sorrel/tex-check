@@ -68,3 +68,21 @@ def test_describe_adds_the_about_line_to_an_old_log_once(tmp_path):
     assert log.read_text().count('"about"') == 1
     assert json.loads(log.read_text().splitlines()[0])["created"] == "2026-11-22T20:02"
     assert [e.id for e in donelog.entries(log)] == ["x"]
+
+
+def test_fix_entry_round_trips(tmp_path):
+    log = tmp_path / donelog.LOG_NAME
+    donelog.record(log, action="fix", stage="languagetool", text="top up", replacement="top-up",
+                   before="my hooded ", after=" and", start=120, line=3)
+    log.open("a").write('{"id": "old", "at": "2026-11-01T10:00", "action": "ok"}\n')
+    fix, old = donelog.entries(log)
+    assert (fix.action, fix.replacement, fix.before, fix.after, fix.start) == (
+        "fix", "top-up", "my hooded ", " and", 120)
+    assert (old.replacement, old.start) == ("", -1)
+    assert "'fix'" in donelog.ABOUT
+
+
+def test_a_fix_is_not_an_ok_mark(tmp_path):
+    log = tmp_path / donelog.LOG_NAME
+    donelog.record(log, action="fix", stage="languagetool", text="top up", context="x")
+    assert donelog.ok_marks(log) == set()

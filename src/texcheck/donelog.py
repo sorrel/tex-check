@@ -1,4 +1,4 @@
-"""The action log beside each book: every OK mark and word-list add.
+"""The action log beside each book: every OK mark, word-list add and fix.
 
 `tex-check-done.jsonl` holds one JSON object per line, appended and never
 rewritten. It is the single record of what was decided, so the OK marks
@@ -29,7 +29,8 @@ ABOUT = (
     "tex-check's record of decisions about the .tex file beside it, written by "
     "tex-check --web: 'ok' marks a finding as fine (matched on stage, text and "
     "the context around it, so it survives edits elsewhere); 'book' and "
-    "'personal' add a word to a word list; 'undo' cancels the entry named in "
+    "'personal' add a word to a word list; 'fix' changed 'text' to "
+    "'replacement' in the .tex, between 'before' and 'after'; 'undo' cancels the entry named in "
     "'target'. Append-only: one JSON object per line, oldest first. Deleting "
     "this file brings every OK-marked finding back; words stay in the lists."
 )
@@ -42,7 +43,7 @@ Fingerprint = tuple[str, str, str]
 class Entry:
     id: str
     at: str
-    action: str  # "ok", "book", "personal" or "undo"
+    action: str  # "ok", "book", "personal", "fix" or "undo"
     stage: str = ""
     word: str | None = None
     message: str = ""
@@ -51,6 +52,11 @@ class Entry:
     line: int = 0
     target: str = ""  # for "undo": the entry undone
     added: bool = True  # for adds: whether the word was new to the list
+    # For "fix": what `text` became, the source either side, and where.
+    replacement: str = ""
+    before: str = ""
+    after: str = ""
+    start: int = -1
 
 
 _FIELDS = {f.name for f in fields(Entry)}

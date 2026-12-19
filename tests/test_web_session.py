@@ -145,7 +145,7 @@ def test_save_shows_waiting_then_rechecks(session):
     session.clock.now += 30
     session.watcher.poll()
     assert session.status() == {"version": 2, "state": "idle", "seconds_left": None, "error": None,
-                                "step": None, "step_seconds": None}
+                                "step": None, "step_seconds": None, "lost": []}
 
 
 @needs_aspell

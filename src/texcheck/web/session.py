@@ -5,8 +5,8 @@ mail-triage pattern). A page left open across a re-check therefore cannot
 name a finding by an old position and open Texifier at the wrong line: its
 ids are simply unknown, and the page is told to reload.
 
-What is persisted lives beside the book: words added to a list, and every
-action (OK, add, undo) in the done log (see donelog), which is also where
+What is persisted lives beside the book: words added to a list, fixes in
+the .tex itself, and every action (OK, add, fix, undo) in the done log (see donelog), which is also where
 OK marks are read from.
 """
 
@@ -17,7 +17,7 @@ from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
 
-from .. import donelog, wordlists
+from .. import donelog, fixes, wordlists
 from ..differences import describe, marked
 from ..groups import Group, Item, group_findings
 from ..opener import open_at
@@ -59,6 +59,20 @@ class Session:
         #: there were when it started, and drops any added while it ran:
         #: it read the lists before they were written.
         self._added: list[str] = []
+        #: The .tex as it should be on disk: as checked, plus this session's
+        #: fixes since. None after a check that read it mid-fix.
+        self._expected: str | None = None
+        #: Each fix since the check: (end of the text it replaced, in the
+        #: checked text's offsets; change in length), to move later uses.
+        self._shifts: list[tuple[int, int]] = []
+        #: Fixes this session, until undone or found lost: entry id ->
+        #: (fingerprint, line). Watched at every check, since Texifier may
+        #: save its own version long after the fix.
+        self._pending: dict[str, tuple[donelog.Fingerprint, int]] = {}
+        #: Fixes and undone fixes written, to tell a check that one ran meanwhile.
+        self._fixes = 0
+        #: Lines of fixes the last check found undone (Texifier kept its own).
+        self.lost: list[int] = []
         self._lock = threading.Lock()  # guards the findings below
         self._check_lock = threading.Lock()  # one check at a time
         # An unreadable file at start-up is the caller's to report. `progress`
@@ -79,18 +93,27 @@ class Session:
 
     def _check(self, progress: Callable[[str], None] | None = None) -> None:
         added_before = len(self._added)
-        run = check_file(self.path, self.stages, self.options, self.gazetteer, progress)
         with self._lock:
-            late = set(self._added[added_before:])
-        self._publish(run, late)
+            pending = dict(self._pending)
+            fixes_before = self._fixes
+        run = check_file(self.path, self.stages, self.options, self.gazetteer, progress)
+        self._publish(run, late=None, fixes_before=fixes_before, pending=pending,
+                      added_before=added_before)
 
-    def _publish(self, run: Run, late: set[str] = frozenset()) -> None:
+    def _publish(self, run: Run, late: set[str] | None = frozenset(),
+                 fixes_before: int | None = None, pending: dict | None = None,
+                 added_before: int = 0) -> None:
         """Group a run's findings, leave out OK marks, and issue fresh ids.
 
         OK marks are read here, after the check, so one made while it ran
-        still counts.
+        still counts. After a check (`fixes_before` given) the fix
+        bookkeeping is reset in the same locked step as the new version, so
+        the page and a Fix never see the one without the other.
         """
         groups = group_findings(run, ok=donelog.ok_marks(self.log))
+        if late is None:
+            with self._lock:
+                late = set(self._added[added_before:])
         if late:
             for group in groups:
                 group.items = [i for i in group.items if not (i.word and _same(i.word) in late)]
@@ -102,7 +125,21 @@ class Session:
                 key = secrets.token_urlsafe(9)
                 uses[key] = use
                 use_item[key] = item
+        found = set()
+        if fixes_before is not None:
+            found = {(item.stage, use.text, context_of(run.source, use))
+                     for group in groups for item in group.items for use in item.uses}
         with self._lock:
+            if fixes_before is not None:
+                lost = {key: line for key, (fp, line) in (pending or {}).items()
+                        if fp in found and key in self._pending}
+                self.lost = sorted(lost.values())
+                for key in lost:  # reported once
+                    del self._pending[key]
+                # A fix made while this check ran is not in what it read.
+                current = fixes_before == self._fixes
+                self._expected = run.source.text if current else None
+                self._shifts = []
             self._use_item: dict[str, Item] = use_item
             self._run: Run = run
             self._groups: list[Group] = groups
@@ -145,6 +182,7 @@ class Session:
             # PDF takes a minute or two).
             "step": step and step[0],
             "step_seconds": step and round(self.clock() - step[1]),
+            "lost": self.lost,
         }
 
     def findings(self) -> dict:
@@ -178,6 +216,8 @@ class Session:
                                                                 printed=self._run.printed)
         return {
             "id": self._use_ids[id(use)], "line": use.line, "col": use.col,
+            "fixable": bool(self._use_item[self._use_ids[id(use)]].suggestions)
+            and fixes.fixable(use.text),
             "before": before, "hit": hit, "after": after,
             "cut_left": cut_left, "cut_right": cut_right,
         }
@@ -245,12 +285,59 @@ class Session:
             if use is None or item is None:
                 raise StaleId(use_id)
             self._record("ok", item, use)
-            item.uses = [u for u in item.uses if u is not use]
-            for group in self._groups:
-                if item in group.items:
-                    group.hidden += 1
-                    if not item.uses:
-                        group.items = [i for i in group.items if i is not item]
+            self._drop(item, use)
+
+    def _drop(self, item: Item, use: Located) -> None:
+        """Take one use off the page (the lock held)."""
+        item.uses = [u for u in item.uses if u is not use]
+        for group in self._groups:
+            if item in group.items:
+                group.hidden += 1
+                if not item.uses:
+                    group.items = [i for i in group.items if i is not item]
+
+    def fix(self, use_id: str, choice: int) -> None:
+        """Put suggestion `choice` into the .tex in place of one use.
+
+        Only if the file is as this session left it (as checked, plus its
+        own fixes): otherwise fixes.Conflict, and nothing changes. The use
+        leaves the page; a re-check follows after the usual wait.
+        """
+        with self._lock:
+            use = self._uses.get(use_id)
+            item = self._use_item.get(use_id)
+            if use is None or item is None:
+                raise StaleId(use_id)
+            if not 0 <= choice < len(item.suggestions):
+                raise ValueError("no such suggestion")
+            if not fixes.fixable(use.text):
+                raise ValueError("not plain text here: fix it in Texifier")
+            text, encoding, newline = fixes.read(self.path)
+            if self._expected is None or text != self._expected:
+                raise fixes.Conflict("file changed since the check; re-check first")
+            new = item.suggestions[choice]
+            start = use.start + sum(delta for end, delta in self._shifts if end <= use.start)
+            fixed = fixes.replace_at(text, start, use.text, new)
+            fixes.write(self.path, fixed, encoding, newline)
+            before, after = fixes.around(fixed, start, start + len(new))
+            context = context_of(self._run.source, use)
+            try:
+                entry = donelog.record(
+                    self.log, action="fix", stage=item.stage, word=item.word,
+                    message=item.message, text=use.text, context=context, line=use.line,
+                    replacement=new, before=before, after=after, start=start,
+                )
+            except Exception:  # unlogged means not undoable: take it back
+                fixes.write(self.path, text, encoding, newline)
+                self.watcher.rebaseline(self.path)
+                raise
+            self._expected = fixed
+            self._shifts.append((use.end, len(new) - len(use.text)))
+            self._fixes += 1
+            self._pending[entry.id] = ((item.stage, use.text, context), use.line)
+            self._drop(item, use)
+            self.watcher.rebaseline(self.path)
+            self.watcher.debouncer.touch()
 
     def done(self) -> list[dict]:
         """Every action, newest first, with whether it has been undone."""
@@ -258,14 +345,17 @@ class Session:
         gone = donelog.undone(entries)
         return [
             {"id": e.id, "at": e.at, "action": e.action, "word": e.word,
-             "message": e.message, "text": e.text, "line": e.line, "undone": e.id in gone}
+             "message": e.message, "text": e.text, "replacement": e.replacement,
+             "line": e.line, "undone": e.id in gone}
             for e in reversed(entries) if e.action != "undo"
         ]
 
     def undo(self, entry_id: str) -> None:
         """Undo one action. Raises KeyError for an unknown entry; twice is harmless.
 
-        An OK comes back at once. An add takes the word out of its list (only
+        An OK comes back at once. A fix is found again by the text either
+        side of it and put back (ValueError, and nothing changes, if it is
+        not there exactly once), then re-checked. An add takes the word out of its list (only
         if this add put it there) and re-checks, since the word is unknown again.
         """
         entries = donelog.entries(self.log)
@@ -273,6 +363,9 @@ class Session:
         if entry is None:
             raise KeyError(entry_id)
         if entry.id in donelog.undone(entries):
+            return
+        if entry.action == "fix":
+            self._undo_fix(entry)
             return
         donelog.record(self.log, action="undo", target=entry.id)
         if entry.action == "ok":
@@ -283,6 +376,24 @@ class Session:
             target = wordlists.book_file(self.path) if entry.action == "book" else wordlists.personal_file()
             wordlists.remove_word(target, entry.word)
             self.watcher.rebaseline(target)
+        self.recheck()
+
+
+    def _undo_fix(self, entry: donelog.Entry) -> None:
+        with self._lock:
+            text, encoding, newline = fixes.read(self.path)
+            at = entry.start if text[max(0, entry.start - len(entry.before)):].startswith(
+                entry.before + entry.replacement + entry.after) and entry.start >= 0 else None
+            if at is None:
+                at = fixes.locate_fix(text, entry.before, entry.replacement, entry.after)
+            if at is None:
+                raise ValueError(f"cannot find “{entry.replacement}” as fixed; changed nothing")
+            fixes.write(self.path, fixes.replace_at(text, at, entry.replacement, entry.text),
+                        encoding, newline)
+            self._fixes += 1
+            self._pending.pop(entry.id, None)
+            donelog.record(self.log, action="undo", target=entry.id)
+            self.watcher.rebaseline(self.path)
         self.recheck()
 
 
