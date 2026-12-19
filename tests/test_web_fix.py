@@ -140,9 +140,11 @@ def test_undo_fix_after_edits_elsewhere(tmp_path, monkeypatch):
 
 
 def test_undo_fix_refuses_when_ambiguous(tmp_path, monkeypatch):
-    session = make(tmp_path, monkeypatch, "Put on a top up.")
+    line = "Long words here, put on a top up now and more words follow it."
+    session = make(tmp_path, monkeypatch, line)
     session.fix(use_of(session, "top up")["id"], 0)
-    doubled = session.path.read_text().replace("Put on a top-up.", "Put on a top-up.\nPut on a top-up.")
+    fixed = line.replace("top up", "top-up")
+    doubled = session.path.read_text().replace(fixed, f"{fixed}\n{fixed}")
     session.path.write_text(doubled)
     with pytest.raises(ValueError):
         session.undo(session.done()[0]["id"])
@@ -166,3 +168,67 @@ def test_a_fix_that_stuck_is_not_lost(tmp_path, monkeypatch):
     session.recheck()
     assert session.status()["lost"] == []
     assert donelog.entries(donelog.log_file(session.path))[-1].action == "fix"
+
+
+# ── from the branch review ──────────────────────────────────────────────────
+
+def test_undo_after_a_later_fix_nearby(tmp_path, monkeypatch):
+    session = make(tmp_path, monkeypatch, "hitch-hiked, top up")
+    first, second = use_of(session, "hitch-hiked"), use_of(session, "top up")
+    session.fix(first["id"], 0)
+    session.fix(second["id"], 0)
+    undo_first = next(d for d in session.done() if d["replacement"] == "hitchhiked")
+    session.undo(undo_first["id"])
+    assert body(session) == "hitch-hiked, top-up"
+
+
+def test_a_fix_lost_at_a_later_save_is_reported(tmp_path, monkeypatch):
+    session = make(tmp_path, monkeypatch, "A top up.")
+    session.fix(use_of(session, "top up")["id"], 0)
+    session.recheck()  # the 30-second re-check: the fix is still on disk
+    session.path.write_text(session.path.read_text().replace("top-up", "top up"))  # saved later
+    session.recheck()
+    assert session.status()["lost"] == [2]
+
+
+def test_lost_is_set_with_the_new_version(tmp_path, monkeypatch):
+    session = make(tmp_path, monkeypatch, "A top up.")
+    session.fix(use_of(session, "top up")["id"], 0)
+    session.path.write_text(session.path.read_text().replace("top-up", "top up"))
+    seen = []
+    publish = session._publish
+
+    def watch(*args, **kwargs):
+        publish(*args, **kwargs)
+        seen.append((session.version, list(session.lost)))
+
+    monkeypatch.setattr(session, "_publish", watch)
+    session.recheck()
+    assert seen == [(session.version, [2])]
+
+
+def test_a_symlinked_tex_stays_a_link(tmp_path, monkeypatch):
+    real = tmp_path / "real"
+    real.mkdir()
+    session = make(real, monkeypatch, "A top up.")
+    link = tmp_path / "doc.tex"
+    link.symlink_to(session.path)
+    linked = Session(link, [Phrases], Options(), gazetteer=None, clock=Clock(),
+                     opener=lambda *a, **k: None)
+    linked.fix(use_of(linked, "top up")["id"], 0)
+    assert link.is_symlink()
+    assert "A top-up." in session.path.read_text()
+
+
+def test_a_failed_log_write_takes_the_fix_back(tmp_path, monkeypatch):
+    session = make(tmp_path, monkeypatch, "A top up.")
+    use = use_of(session, "top up")
+
+    def broken(*args, **kwargs):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(donelog, "record", broken)
+    with pytest.raises(OSError):
+        session.fix(use["id"], 0)
+    assert body(session) == "A top up."
+    assert use_of(session, "top up")["id"] == use["id"]

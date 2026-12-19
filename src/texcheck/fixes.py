@@ -45,6 +45,20 @@ def locate(text: str, before: str, middle: str, after: str) -> int | None:
     return first + len(before)
 
 
+#: Context widths tried in turn when finding a fix again: a later fix or
+#: edit close by changes the outer characters, not the nearest. Never
+#: fewer than the last, so a short fix is not matched by its word alone.
+NARROWING = (REACH, 20, 10, 5)
+
+
+def locate_fix(text: str, before: str, middle: str, after: str) -> int | None:
+    """Where a fix is now: the widest context (NARROWING) that occurs exactly once."""
+    for reach in NARROWING:
+        if (at := locate(text, before[-reach:], middle, after[:reach])) is not None:
+            return at
+    return None
+
+
 def read(path: Path) -> tuple[str, str, str]:
     """The text (newlines as \\n, as the check read it), its encoding and its newline."""
     raw = path.read_bytes()
@@ -57,6 +71,11 @@ def read(path: Path) -> tuple[str, str, str]:
 
 
 def write(path: Path, text: str, encoding: str, newline: str) -> None:
+    """Replace the file whole. A symlink is followed (the link stays); a
+    hard-linked file is refused, as a rename would split it from its twin."""
+    path = path.resolve()
+    if path.exists() and path.stat().st_nlink > 1:
+        raise Conflict(f"{path.name} is hard-linked; fix it in Texifier")
     temp = path.with_name(f".{path.name}.tex-check-tmp")
     try:
         mode = path.stat().st_mode & 0o7777

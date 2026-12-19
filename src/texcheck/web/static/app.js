@@ -262,11 +262,13 @@ function suggestionTexts(item) {
 function fixButtons(item, use) {
   if (!use.fixable) return [];
   const texts = suggestionTexts(item);
+  // An empty suggestion deletes the text: say so, never a blank button.
+  const title = (text) => (text ? `change to “${text}” in the .tex` : `delete “${use.hit}” in the .tex`);
   if (texts.length === 1) {
-    return [button("Fix", () => fixUse(use, 0), `change to “${texts[0]}” in the .tex`)];
+    return [button(texts[0] ? "Fix" : "Delete", () => fixUse(use, 0), title(texts[0]))];
   }
   return texts.slice(0, MAX_FIXES).map((text, i) =>
-    button(`→ ${text}`, () => fixUse(use, i), `change to “${text}” in the .tex`));
+    button(text ? `→ ${text}` : "Delete", () => fixUse(use, i), title(text)));
 }
 
 function drawUse(item, use, index) {

@@ -65,7 +65,9 @@ class Session:
         #: Each fix since the check: (end of the text it replaced, in the
         #: checked text's offsets; change in length), to move later uses.
         self._shifts: list[tuple[int, int]] = []
-        #: Fixes not yet seen to stick: entry id -> (fingerprint, line).
+        #: Fixes this session, until undone or found lost: entry id ->
+        #: (fingerprint, line). Watched at every check, since Texifier may
+        #: save its own version long after the fix.
         self._pending: dict[str, tuple[donelog.Fingerprint, int]] = {}
         #: Fixes and undone fixes written, to tell a check that one ran meanwhile.
         self._fixes = 0
@@ -95,27 +97,23 @@ class Session:
             pending = dict(self._pending)
             fixes_before = self._fixes
         run = check_file(self.path, self.stages, self.options, self.gazetteer, progress)
-        with self._lock:
-            late = set(self._added[added_before:])
-            # A fix made while this check ran is not in what it read.
-            current = fixes_before == self._fixes
-        self._publish(run, late)
-        found = {(item.stage, use.text, context_of(run.source, use))
-                 for group in self._groups for item in group.items for use in item.uses}
-        with self._lock:
-            self.lost = sorted(line for fp, line in pending.values() if fp in found)
-            for key in pending:
-                self._pending.pop(key, None)
-            self._expected = run.source.text if current else None
-            self._shifts = []
+        self._publish(run, late=None, fixes_before=fixes_before, pending=pending,
+                      added_before=added_before)
 
-    def _publish(self, run: Run, late: set[str] = frozenset()) -> None:
+    def _publish(self, run: Run, late: set[str] | None = frozenset(),
+                 fixes_before: int | None = None, pending: dict | None = None,
+                 added_before: int = 0) -> None:
         """Group a run's findings, leave out OK marks, and issue fresh ids.
 
         OK marks are read here, after the check, so one made while it ran
-        still counts.
+        still counts. After a check (`fixes_before` given) the fix
+        bookkeeping is reset in the same locked step as the new version, so
+        the page and a Fix never see the one without the other.
         """
         groups = group_findings(run, ok=donelog.ok_marks(self.log))
+        if late is None:
+            with self._lock:
+                late = set(self._added[added_before:])
         if late:
             for group in groups:
                 group.items = [i for i in group.items if not (i.word and _same(i.word) in late)]
@@ -127,7 +125,21 @@ class Session:
                 key = secrets.token_urlsafe(9)
                 uses[key] = use
                 use_item[key] = item
+        found = set()
+        if fixes_before is not None:
+            found = {(item.stage, use.text, context_of(run.source, use))
+                     for group in groups for item in group.items for use in item.uses}
         with self._lock:
+            if fixes_before is not None:
+                lost = {key: line for key, (fp, line) in (pending or {}).items()
+                        if fp in found and key in self._pending}
+                self.lost = sorted(lost.values())
+                for key in lost:  # reported once
+                    del self._pending[key]
+                # A fix made while this check ran is not in what it read.
+                current = fixes_before == self._fixes
+                self._expected = run.source.text if current else None
+                self._shifts = []
             self._use_item: dict[str, Item] = use_item
             self._run: Run = run
             self._groups: list[Group] = groups
@@ -307,16 +319,21 @@ class Session:
             start = use.start + sum(delta for end, delta in self._shifts if end <= use.start)
             fixed = fixes.replace_at(text, start, use.text, new)
             fixes.write(self.path, fixed, encoding, newline)
+            before, after = fixes.around(fixed, start, start + len(new))
+            context = context_of(self._run.source, use)
+            try:
+                entry = donelog.record(
+                    self.log, action="fix", stage=item.stage, word=item.word,
+                    message=item.message, text=use.text, context=context, line=use.line,
+                    replacement=new, before=before, after=after, start=start,
+                )
+            except Exception:  # unlogged means not undoable: take it back
+                fixes.write(self.path, text, encoding, newline)
+                self.watcher.rebaseline(self.path)
+                raise
             self._expected = fixed
             self._shifts.append((use.end, len(new) - len(use.text)))
             self._fixes += 1
-            before, after = fixes.around(fixed, start, start + len(new))
-            context = context_of(self._run.source, use)
-            entry = donelog.record(
-                self.log, action="fix", stage=item.stage, word=item.word,
-                message=item.message, text=use.text, context=context, line=use.line,
-                replacement=new, before=before, after=after, start=start,
-            )
             self._pending[entry.id] = ((item.stage, use.text, context), use.line)
             self._drop(item, use)
             self.watcher.rebaseline(self.path)
@@ -368,7 +385,7 @@ class Session:
             at = entry.start if text[max(0, entry.start - len(entry.before)):].startswith(
                 entry.before + entry.replacement + entry.after) and entry.start >= 0 else None
             if at is None:
-                at = fixes.locate(text, entry.before, entry.replacement, entry.after)
+                at = fixes.locate_fix(text, entry.before, entry.replacement, entry.after)
             if at is None:
                 raise ValueError(f"cannot find “{entry.replacement}” as fixed; changed nothing")
             fixes.write(self.path, fixes.replace_at(text, at, entry.replacement, entry.text),

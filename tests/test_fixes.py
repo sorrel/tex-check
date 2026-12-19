@@ -55,3 +55,19 @@ def test_write_leaves_no_temp_file_and_keeps_mode(tmp_path):
     assert [p.name for p in tmp_path.iterdir()] == ["doc.tex"]
     assert path.read_text() == "new\n"
     assert path.stat().st_mode & 0o777 == 0o640
+
+
+def test_locate_fix_narrows_the_context_while_unique():
+    # the 40 characters after the fix changed (a later fix), the near ones did not
+    assert fixes.locate_fix("I hitchhiked, top-up", "I ", "hitchhiked", ", top up") == 2
+    # never a guess: two places fit even the narrowest context
+    assert fixes.locate_fix("x hitchhiked y x hitchhiked y", "a ", "hitchhiked", " b") is None
+
+
+def test_write_refuses_a_hard_linked_file(tmp_path):
+    path = tmp_path / "doc.tex"
+    path.write_text("old\n")
+    (tmp_path / "other.tex").hardlink_to(path)
+    with pytest.raises(fixes.Conflict):
+        fixes.write(path, "new\n", "utf-8", "\n")
+    assert path.read_text() == "old\n"
