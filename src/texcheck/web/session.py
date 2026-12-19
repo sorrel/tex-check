@@ -174,7 +174,8 @@ class Session:
 
     def _use_payload(self, use: Located) -> dict:
         # The browser wraps, so the reach alone limits it, not a width.
-        cut_left, before, hit, after, cut_right = snippet_parts(self._run.source, use, WRAPS)
+        cut_left, before, hit, after, cut_right = snippet_parts(self._run.source, use, WRAPS,
+                                                                printed=self._run.printed)
         return {
             "id": self._use_ids[id(use)], "line": use.line, "col": use.col,
             "before": before, "hit": hit, "after": after,

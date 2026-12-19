@@ -9,7 +9,7 @@ from itertools import pairwise
 from pathlib import Path
 
 from .prose import Source
-from .run import Located, snippet_parts
+from .run import Located, Printed, snippet_parts
 
 
 class Style:
@@ -58,10 +58,12 @@ def heading(title: str, blurb: str, count: str, style: Style, width: int, colour
     return f"{style.bold(title)}  {style.dim(blurb)} {style.dim(rule)} {colour(count)}"
 
 
-def snippet(source: Source, loc: Located, style: Style, width: int, lines: int = 2) -> list[str]:
+def snippet(source: Source, loc: Located, style: Style, width: int, lines: int = 2,
+            printed: Printed | None = None) -> list[str]:
     """The source line around a finding, the finding highlighted, wrapped
     at spaces onto at most `lines` lines of `width` columns."""
-    cut_left, before, hit, after, cut_right = snippet_parts(source, loc, width * lines - 2)
+    cut_left, before, hit, after, cut_right = snippet_parts(source, loc, width * lines - 2,
+                                                            printed=printed)
     head, tail = ("…" if cut_left else ""), ("…" if cut_right else "")
     plain = head + before + hit + after + tail
     hit_at = len(head + before)

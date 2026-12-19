@@ -111,6 +111,11 @@ itself in a hint without quotes or `Self`.
   onto two lines, the browser shows them whole. OK marks still match on the
   old window (`MATCH_CONTEXT`, 38, no word cut): changing that would orphan
   every mark already in a book's done log.
+- Extracts show the printed text (19 December 2026, `cr\^{e}pe` beside
+  "crêpe" was unreadable): `run.Printed` renders a source span from the
+  prose (accents, commands gone, – — “ ”, maths as typed, breaks as " / ",
+  a footnote as ⟨note: …⟩ at its mark). Display only: OK marks still match
+  on the source (`context_of`).
 - `tex-check-open FILE:LINE:COL` (`opener.py`) opens Texifier at a finding.
   Texifier 1.9.33 cannot be told a line: URL schemes only open files,
   AppleScript is the standard suite, File › Jump to (⇧⌘O) is Tag Search,

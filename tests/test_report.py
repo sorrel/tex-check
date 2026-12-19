@@ -185,3 +185,36 @@ def test_a_repeat_found_twice_is_shown_once_with_its_other_line(tmp_path, monkey
     out = capsys.readouterr().out
     assert out.count("“cold cold”") == 1
     assert "×2" in out and "also on line 4" in out
+
+
+def test_extracts_show_the_printed_text():
+    # 19 December 2026: "black cr\^{e}pe" was shown as typed, beside "crêpe".
+    from texcheck.findings import Finding
+    from texcheck.latex import extract
+    from texcheck.prose import Source
+    from texcheck.run import Located, Printed, snippet_parts
+
+    text = r"Heights~-- in black cr\^{e}pe, \textbf{all} ``mourning'' $x^2$ a\\ b." + "\n"
+    source = Source(text, "doc.tex")
+    prose = extract(text)
+    at = prose.text.index("crêpe")
+    loc = Located(Finding("spelling", at, at + 5, "crêpe"), prose, source)
+    _, before, hit, after, _ = snippet_parts(source, loc, 1_000, printed=Printed(prose, source))
+    assert before == "Heights – in black "
+    assert hit == "crêpe"
+    assert after == ", all “mourning” $x^2$ a / b."
+
+
+def test_a_footnote_is_shown_where_its_mark_is():
+    from texcheck.findings import Finding
+    from texcheck.latex import extract
+    from texcheck.prose import Source
+    from texcheck.run import Located, Printed, snippet_parts
+
+    text = "too close to danger\\footnote{If you like.} so we went.\n"
+    source = Source(text, "doc.tex")
+    prose = extract(text)
+    at = prose.text.index("danger")
+    loc = Located(Finding("spelling", at, at + 6, "danger"), prose, source)
+    _, before, hit, after, _ = snippet_parts(source, loc, 1_000, printed=Printed(prose, source))
+    assert (before, hit, after) == ("too close to ", "danger", " ⟨note: If you like.⟩ so we went.")

@@ -79,8 +79,10 @@ class LatexToProse:
         self.walk(begin.end() if begin else 0, closing=False)
         for note in self.notes:
             if note.chars:
+                start = len(self.out.chars)
                 self.out.put(BREAK, note.offsets[0])
                 self.out.extend(note)
+                self.out.notes.append((start, len(self.out.chars)))
         return self.out
 
     def emit(self, text: str, offset: int) -> None:

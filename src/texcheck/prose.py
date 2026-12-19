@@ -26,6 +26,8 @@ class Prose:
     titles: list[tuple[int, int]] = field(default_factory=list)
     #: Of those, the spans of \part titles (each part's own page).
     parts: list[tuple[int, int]] = field(default_factory=list)
+    #: Spans of the footnotes moved to the end, each with its break before.
+    notes: list[tuple[int, int]] = field(default_factory=list)
     #: `text`, joined once and kept until the next change.
     _text: str | None = field(default=None, init=False, repr=False, compare=False)
 

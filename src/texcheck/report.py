@@ -150,7 +150,8 @@ class _Printer:
 
     def _context(self, item: Item) -> None:
         indent = self.columns.indent
-        for line in snippet(self.run.source, item.uses[0], self.style, self.width - len(indent)):
+        for line in snippet(self.run.source, item.uses[0], self.style, self.width - len(indent),
+                                printed=self.run.printed):
             print(f"{indent}{line}")
 
     def _finding(self, item: Item) -> None:
