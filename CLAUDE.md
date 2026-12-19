@@ -271,5 +271,6 @@ its absence would publish it.
     uv tool install --editable .     # once; gives `tex-check` on PATH
     tex-check document.tex --only repeats
     tex-check document.tex --web     # browser view
-    uv run pytest                    # tests
+    uv run pytest                    # tests: the full suite, before a PR
+    uv run pytest -m "not slow"      # quick core while developing (slow tests are @pytest.mark.slow)
     uvx ruff check                   # lint, config in pyproject.toml
