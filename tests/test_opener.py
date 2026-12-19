@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from texcheck.opener import FIND_SCRIPT, open_at, parse_location, unique_phrase
+from texcheck.opener import FIND_SCRIPT, open_at, parse_location, plain_reason, unique_phrase
 
 TEXT = (
     "The sun was warm and the sun was out.\n"
@@ -107,3 +107,13 @@ def test_find_script_compiles(tmp_path):
     result = subprocess.run(["osacompile", "-o", str(out), "-e", FIND_SCRIPT.format(app="Texifier")],
                             capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
+
+
+def test_jump_errors_are_plain():
+    # 19 December 2026: "could not jump to line 1492: 579:1629: execution
+    # error: System Events got an error: Application isn't running. (-600)"
+    raw = "579:1629: execution error: System Events got an error: Application isn't running. (-600)"
+    assert plain_reason(raw) == "System Events was not ready. Try again."
+    timed_out = "1:2: execution error: no Texifier window is showing doc.tex (-2700)"
+    assert plain_reason(timed_out) == "Texifier did not show the file in time. Try again."
+    assert plain_reason("3:4: execution error: Something odd. (-1)") == "Something odd."
