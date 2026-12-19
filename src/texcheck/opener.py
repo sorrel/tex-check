@@ -31,6 +31,7 @@ default app.
 """
 
 import argparse
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -189,11 +190,21 @@ def _jump(path: Path, line: int, phrase: str, app: str, run) -> str | None:
     )
     if result.returncode == 0:
         return None
-    reason = f"opened {path.name}, but could not jump to line {line}: {result.stderr.strip()}"
-    if "assistive access" in result.stderr or "-1719" in result.stderr:
-        reason += (" Allow it in System Settings › Privacy & Security › Accessibility"
-                   " (turn on iTerm).")
-    return reason
+    return f"opened {path.name}, but could not go to line {line}: {plain_reason(result.stderr, app)}"
+
+
+def plain_reason(stderr: str, app: str = APP) -> str:
+    """osascript's error in plain words, without its script range and code."""
+    message = re.sub(r"^\d+:\d+: execution error: ", "", stderr.strip())
+    message = re.sub(r"\s*\(-?\d+\)$", "", message)
+    if "assistive access" in stderr or "-1719" in stderr or "-25211" in stderr:
+        return ("iTerm needs Accessibility: turn it on in System Settings ›"
+                " Privacy & Security › Accessibility.")
+    if "-600" in stderr:
+        return "System Events was not ready. Try again."
+    if message.startswith(f"no {app} window is showing"):
+        return f"{app} did not show the file in time. Try again."
+    return message
 
 
 @spaced
