@@ -10,6 +10,7 @@ from .groups import group_findings
 from .progress import Progress
 from .report import Style, as_json, dump_json, print_report
 from .run import Options, check_file
+from .spacing import spaced
 
 EPILOG = f"""\
 stages (run in this order):
@@ -118,6 +119,7 @@ def _fail(message: str) -> int:
     return 2
 
 
+@spaced
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     if args.update_places:

@@ -35,6 +35,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from .spacing import spaced
+
 APP = "Texifier"
 MIN_PHRASE = 12  # characters; shorter phrases are rarely unique
 MAX_PHRASE = 80
@@ -187,6 +189,7 @@ def _jump(path: Path, line: int, phrase: str, app: str, run) -> str | None:
     return reason
 
 
+@spaced
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(
         prog="tex-check-open",
