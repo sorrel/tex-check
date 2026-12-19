@@ -105,10 +105,14 @@ tex-check book.tex --web             # opens http://127.0.0.1:8766/
 
 Every use of a word is a row with **Open in Texifier** and **OK** (fine
 here). A word's header has **Add for this book** and **Add everywhere**.
-Keys: `j`/`k` move, `o` open, `x` OK, `b` add for this book, `e` add
+Where a finding has a suggestion and the text is plain (no commands),
+**Fix** writes it into the `.tex` (one button per suggestion when there
+are several). Texifier reloads the file by itself; if it has unsaved
+edits it asks which version to keep, and the page says if a fix was lost.
+Keys: `j`/`k` move, `o` open, `f` fix, `x` OK, `b` add for this book, `e` add
 everywhere.
 
-The **Done** view lists every OK and add, newest first, each with **Undo**.
+The **Done** view lists every OK, add and fix, newest first, each with **Undo**.
 OK marks follow the text, not the line number, so they survive edits
 elsewhere.
 
@@ -124,7 +128,7 @@ from the address it opens, so no other web page can press its buttons.
 | File | Where | What |
 |---|---|---|
 | `tex-check-words.txt` | beside the `.tex` | this book's accepted words |
-| `tex-check-done.jsonl` | beside the `.tex` | every OK, add and undo |
+| `tex-check-done.jsonl` | beside the `.tex` | every OK, add, fix and undo |
 | `words.txt` | this folder (gitignored) | accepted words for every book |
 | `places.txt`, `british.txt` | `~/.local/share/tex-check/` | the downloaded word lists |
 | `layout-cache/` | `~/.local/share/tex-check/` | word positions read from each PDF |

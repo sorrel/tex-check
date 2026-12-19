@@ -63,6 +63,17 @@ itself in a hint without quotes or `Self`.
   wrong line); `watcher.py` polls mtimes and re-checks 30 s after the last
   save (each save restarts the wait). Static files are hand-written, no
   build step, no external requests.
+- Fix (19 December 2026, asked for a one-press fix with undo): `fixes.py`
+  writes a suggestion into the .tex, only over plain text (no `\ { } $ %
+  ~`, no line break), only if the file is as the session left it (as
+  checked plus its own fixes; `Session._expected`, `_shifts` move later
+  uses), else 412 and nothing changes. Temp file + rename, encoding and
+  CRLF kept. A `fix` entry in the done log keeps 40 source characters
+  either side; undo finds the fix by them (exactly once, else refuses)
+  and re-checks. A fix whose finding comes back at the next check is
+  reported as lost (`status.lost`). Texifier 1.9.33 (tested): reloads a
+  changed file silently within 1 s if it has no unsaved edits, else asks
+  "Version in editor / Version on disc"; its dirty state cannot be read.
 
 ## Decisions worth knowing
 
