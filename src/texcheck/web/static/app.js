@@ -6,8 +6,9 @@
 // scroll position, so fixing typos in Texifier never loses your place.
 //
 // Every use of a word is its own row, because each place needs checking on
-// its own: OK clears that one place. Every action is logged beside the book
-// and can be undone from the Done view.
+// its own: OK clears that one place, Fix writes the suggestion into the
+// .tex there (plain text only; the server decides). Every action is logged
+// beside the book and can be undone from the Done view.
 //
 // Text from the book is put on the page with textContent only, never as
 // HTML: a stray "<" in the prose must show as itself.
@@ -20,7 +21,9 @@ const SPELLING = ["latex", "typos", "other", "quotes", "bold", "names", "variant
 const LAST = "elsewhere";
 const DONE = "__done__";
 const POLL_MS = 2000;
-const ACTIONS = { ok: "Marked OK", book: "Added for this book", personal: "Added everywhere" };
+const ACTIONS = { ok: "Marked OK", book: "Added for this book", personal: "Added everywhere", fix: "Fixed" };
+// At most this many fix buttons on a use with several suggestions.
+const MAX_FIXES = 3;
 
 const state = {
   data: null,        // the last /api/findings
@@ -28,6 +31,7 @@ const state = {
   group: null,       // key of the group shown, or DONE
   current: 0,        // index of the highlighted row (a use) in the group
   lastError: null,   // so a dismissed check error is not reshown every poll
+  lostShown: 0,      // the version whose lost fixes were last reported
 };
 
 const $ = (id) => document.getElementById(id);
@@ -221,7 +225,7 @@ function drawItem(item, firstIndex) {
   }
 
   const uses = el("ol", { class: "uses" });
-  item.uses.forEach((use, i) => uses.append(drawUse(use, firstIndex + i)));
+  item.uses.forEach((use, i) => uses.append(drawUse(item, use, firstIndex + i)));
 
   const li = el("li", { class: "item", "data-id": item.id }, head, uses);
   if (item.word && item.addable) {
@@ -250,7 +254,22 @@ function drawSuggestions(suggestions) {
   return list;
 }
 
-function drawUse(use, index) {
+// The text of each suggestion: spelling's carry their marked letters too.
+function suggestionTexts(item) {
+  return item.suggestions.map((s) => (typeof s === "string" ? s : s.text));
+}
+
+function fixButtons(item, use) {
+  if (!use.fixable) return [];
+  const texts = suggestionTexts(item);
+  if (texts.length === 1) {
+    return [button("Fix", () => fixUse(use, 0), `change to “${texts[0]}” in the .tex`)];
+  }
+  return texts.slice(0, MAX_FIXES).map((text, i) =>
+    button(`→ ${text}`, () => fixUse(use, i), `change to “${text}” in the .tex`));
+}
+
+function drawUse(item, use, index) {
   const context = el("p", { class: "context" },
     use.cut_left ? "…" : "", use.before, el("mark", {}, use.hit), use.after,
     use.cut_right ? "…" : "");
@@ -262,6 +281,7 @@ function drawUse(use, index) {
   context,
   el("span", { class: "where" }, `${state.data.file}:${use.line}:${use.col}`),
   el("span", { class: "use-actions" },
+    ...fixButtons(item, use).map((b) => { b.classList.add("fix"); return b; }),
     button("Open in Texifier", () => openUse(use)),
     button("OK", () => markOk(use), "fine here: hide this one place"),
   ));
@@ -274,7 +294,7 @@ function markCurrent() {
 async function drawDone() {
   const list = $("items");
   $("group-title").textContent = "Done";
-  $("group-blurb").textContent = "everything marked OK or added, newest first; kept in tex-check-done.jsonl";
+  $("group-blurb").textContent = "everything marked OK, added or fixed, newest first; kept in tex-check-done.jsonl";
   const reply = await api("/api/done");
   list.replaceChildren();
   if (!reply) return;
@@ -283,7 +303,8 @@ async function drawDone() {
     return;
   }
   for (const entry of reply.done) {
-    const what = entry.word || entry.message || entry.text;
+    const what = entry.action === "fix" ? `${entry.text} → ${entry.replacement}`
+      : entry.word || entry.message || entry.text;
     list.append(el("li", { class: `done-entry${entry.undone ? " undone" : ""}` },
       el("span", { class: "when" }, entry.at.slice(11) || entry.at),
       el("span", {}, ACTIONS[entry.action] || entry.action),
@@ -309,6 +330,11 @@ function drawStatus(status) {
   }
   $("recheck").disabled = status.state === "checking";
   if (status.error && status.error !== state.lastError) showError(status.error);
+  if (status.lost && status.lost.length && status.version !== state.lostShown) {
+    const lines = status.lost.join(", ");
+    showError(`A fix did not stick (line ${lines}): Texifier kept its own version.`);
+  }
+  state.lostShown = status.version;
   state.lastError = status.error;
 }
 
@@ -329,14 +355,21 @@ function fadeThenRedraw(nodes) {
   setTimeout(() => { const y = window.scrollY; draw(); window.scrollTo(0, y); }, nodes.length ? 250 : 0);
 }
 
-async function markOk(use) {
-  if (!await api("/api/ok", { use: use.id })) return;
+function dropUse(use) {
   for (const group of state.data.groups) {
     for (const item of group.items) item.uses = item.uses.filter((u) => u.id !== use.id);
     group.items = group.items.filter((item) => item.uses.length);
     group.count = group.items.length;
   }
   fadeThenRedraw([...document.querySelectorAll(`[data-use="${CSS.escape(use.id)}"]`)]);
+}
+
+async function markOk(use) {
+  if (await api("/api/ok", { use: use.id })) dropUse(use);
+}
+
+async function fixUse(use, choice) {
+  if (await api("/api/fix", { use: use.id, suggestion: choice })) dropUse(use);
 }
 
 async function addWord(item, scope) {
@@ -367,6 +400,7 @@ document.addEventListener("keydown", (event) => {
     k: () => { state.current = Math.max(state.current - 1, 0); },
     o: () => openUse(row.use),
     x: () => markOk(row.use),
+    f: () => row.use.fixable && row.item.suggestions.length === 1 && fixUse(row.use, 0),
     b: () => row.item.word && row.item.addable && addWord(row.item, "book"),
     e: () => row.item.word && row.item.addable && addWord(row.item, "personal"),
   };
