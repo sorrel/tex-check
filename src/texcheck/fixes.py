@@ -11,7 +11,6 @@ Texifier 1.9.33 (tested 19 December 2026) reloads a changed file silently
 when it has no unsaved edits, and asks which version to keep when it has.
 """
 
-import os
 from pathlib import Path
 
 #: Characters of source kept either side of a fix, to find it again for undo.
@@ -68,6 +67,6 @@ def write(path: Path, text: str, encoding: str, newline: str) -> None:
             handle.write(text)
         if mode is not None:
             temp.chmod(mode)
-        os.replace(temp, path)
+        temp.replace(path)
     finally:
         temp.unlink(missing_ok=True)
