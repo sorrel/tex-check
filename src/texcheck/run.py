@@ -5,8 +5,11 @@ the word lists are read afresh on every run, so a word added in the browser
 counts at the next re-check, and the terminal sees it too.
 """
 
+import re
+from bisect import bisect_left
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from functools import cached_property
 from pathlib import Path
 
 from . import wordlists
@@ -52,13 +55,73 @@ MATCH_CONTEXT = 38
 CONTEXT_WIDTH = 110
 
 
+class Printed:
+    """The source as it prints: accents joined (cr\\^{e}pe → crêpe), commands
+    gone, -- and ``quotes'' as dashes and curly quotes, maths left as typed,
+    line breaks as " / ", a footnote as ⟨note: ...⟩ where its mark is. For
+    reading extracts, never for matching."""
+
+    _BREAKS = re.compile(r"[ \t]*\n[\s]*")
+    _MARKS = (("---", "—"), ("--", "–"), ("``", "“"), ("''", "”"), ("`", "‘"))
+    _CUT = "\x00"  # where the finding starts and ends, while rendering
+
+    def __init__(self, prose: Prose, source: Source):
+        self._note = [0] * len(prose.chars)
+        self._spans = [(0, 0), *prose.notes]
+        for number, (start, end) in enumerate(prose.notes, 1):
+            self._note[start:end] = [number] * (end - start)
+        self._order = sorted(range(len(prose.offsets)), key=prose.offsets.__getitem__)
+        self._offsets = [prose.offsets[i] for i in self._order]
+        self._chars = prose.chars
+        self._src = source.text
+
+    def parts(self, lo: int, left: int, right: int, hi: int) -> tuple[str, str, str]:
+        """What source[lo:left], [left:right] and [right:hi] print as."""
+        runs: list[list] = []  # [footnote or 0, first index, last index, characters]
+        cuts = [left, right]
+        for k in range(bisect_left(self._offsets, lo), bisect_left(self._offsets, hi)):
+            i, at = self._order[k], self._offsets[k]
+            char = self._chars[i]
+            while cuts and at >= cuts[0]:
+                cuts.pop(0)
+                char = self._CUT + char
+            if char[-1:] == "0" and self._src.startswith(("$", "\\("), at):  # maths, as typed
+                close = "$" if self._src[at] == "$" else "\\)"
+                end = self._src.find(close, at + len(close))
+                char = char[:-1] + (self._src[at: end + len(close)] if end >= 0 else self._src[at:hi])
+            if not runs or runs[-1][0] != self._note[i]:
+                runs.append([self._note[i], i, i, []])
+            runs[-1][2] = i
+            runs[-1][3].append(char)
+        text = "".join(self._shown(*run) for run in runs) + self._CUT * len(cuts)
+        for typed, mark in self._MARKS:
+            text = text.replace(typed, mark)
+        text = re.sub(r"(?<=\S)  +(?=\S)", " ", text)
+        before, hit, after = text.split(self._CUT, 2)
+        return before.removeprefix(" / "), hit, after.removesuffix(" / ")
+
+    def _shown(self, note: int, first: int, last: int, chars: list[str]) -> str:
+        text = self._BREAKS.sub(" / ", "".join(chars))
+        if not note:
+            return text
+        start, end = self._spans[note]
+        opened = " ⟨note: " if first <= start + 1 else " ⟨note: …"
+        closed = "⟩ " if last >= end - 1 else "…⟩ "
+        # The finding's edges go outside the note's brackets, the breaks round it go.
+        lead, text, tail = re.fullmatch(r"(\x00*)[ /]*(.*?)[ /]*(\x00*)", text, re.DOTALL).groups()
+        return lead + opened + text + closed + tail
+
+
 def snippet_parts(source: Source, loc: Located, width: int, reach: int = CONTEXT,
-                  whole_words: bool = True) -> tuple[bool, str, str, str, bool]:
+                  whole_words: bool = True,
+                  printed: Printed | None = None) -> tuple[bool, str, str, str, bool]:
     """The source line around a finding, as plain text: up to `reach`
     characters either side, fewer if `width` is short.
 
     Returns (cut on the left, before, hit, after, cut on the right). The
-    browser view uses the parts as they are; `snippet` styles them.
+    browser view uses the parts as they are; `snippet` styles them. With
+    `printed`, each part is shown as it prints (`Printed`), except a
+    finding that prints as nothing, or as spaces, which is shown as typed.
     """
     line = source.line_text(loc.line)
     left = loc.col - 1
@@ -71,6 +134,11 @@ def snippet_parts(source: Source, loc: Located, width: int, reach: int = CONTEXT
         if hi < len(line) and not line[hi].isspace() and (space := line.rfind(" ", right, hi)) >= 0:
             hi = space
     before, hit, after = line[lo:left], line[left:right], line[right:hi]
+    if printed is not None:
+        base = loc.start - left  # the line's offset in the source
+        before, shown, after = printed.parts(base + lo, base + left, base + right, base + hi)
+        if shown.strip():
+            hit = shown
     if not hit.strip():  # make whitespace visible
         hit = hit.replace(" ", "␣").replace("\t", "⇥")
     before, hit, after = (part.replace("\t", " ") for part in (before, hit, after))
@@ -99,6 +167,10 @@ class Run:
     prose: Prose
     results: list[tuple[object, list[Finding] | str]]
     stats: dict = field(default_factory=dict)
+
+    @cached_property
+    def printed(self) -> Printed:
+        return Printed(self.prose, self.source)
 
 
 def read(path: Path) -> str:
