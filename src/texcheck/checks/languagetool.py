@@ -57,6 +57,7 @@ DISABLED_RULES = (
     "MORFOLOGIK_RULE_EN_GB",       # spelling: aspell's job
     "ENGLISH_WORD_REPEAT_RULE",    # "the the": the repeats stage
     "WHITESPACE_RULE",             # doubled spaces: punctuation, and TeX collapses them
+    "MISSING_COMMA_AFTER_INTRODUCTORY_PHRASE",  # "In 1988 I ...": no comma by choice
 )
 DISABLED_CATEGORIES = (
     "BRE_STYLE_OXFORD_SPELLING",   # -ize; the house dictionary is en_GB-ise
