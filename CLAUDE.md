@@ -231,6 +231,9 @@ itself in a hint without quotes or `Self`.
 - Misreadings dropped (`misread`, 6 December 2026): a place's own name
   for its English one (`EN_SIMPLE_REPLACE_*` or a rule named after the
   word, checked against the places list; accented names without it);
+  `EN_UNPAIRED_QUOTES` at an apostrophe before digits ('80s, '87-89) or
+  a one-word quotation, whose ’ LanguageTool reads as an apostrophe
+  (‘O’ as O’Brien, ‘win’ as goin’; 20 December 2026);
   `EN_SPECIFIC_CASE` when the first word is already capitalised ("Brighton
   beach") or is "the" or a compass word ("northern Europe"); any match
   just before a bold title starting with an article ("whose
