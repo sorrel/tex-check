@@ -227,6 +227,14 @@ def test_run_on_counts_words_to_the_nearest_mark():
     ("I liked Ann Smith, whose \\textbf{The Long Road} was good.", "whose", "WHOSE_DT", "TYPOS",
      "who's"),
     ("Cakes in genteel tea rooms.", "tea rooms", "ROOM_COMPOUNDS", "COMPOUNDING", "tearooms"),
+    ("A job in the mid-'80s and it paid well enough for all of us at the time.",
+     "'", "EN_UNPAIRED_QUOTES", "PUNCTUATION", "'"),
+    ("At drama in '87-89 and it paid well enough for all of us at the time.",
+     "'", "EN_UNPAIRED_QUOTES", "PUNCTUATION", "'"),
+    ("You can't \\bsq{win} an argument about it, as we all found at the time.", "‘",
+     "EN_UNPAIRED_QUOTES", "PUNCTUATION", "’"),
+    ("The last of the \\bsq{O} Levels and it paid well enough for all of us at the time.",
+     "‘", "EN_UNPAIRED_QUOTES", "PUNCTUATION", "’"),
 ])
 def test_choices_are_not_reported(answers, source, hit, rule, category, suggestion):
     answers.reply = lambda text: [match(text.index(hit), len(hit), rule, category,
@@ -240,6 +248,10 @@ def test_choices_are_not_reported(answers, source, hit, rule, category, suggesti
      "Nicolas Cage"),
     ("I liked Ann Smith, whose the book was good.", "whose", "WHOSE_DT", "TYPOS", "who's"),
     ("Up to the bed room.", "bed room", "ROOM_COMPOUNDS", "COMPOUNDING", "bedroom"),
+    ("He said 'no to them and it paid well enough for all of us at the time.",
+     "'", "EN_UNPAIRED_QUOTES", "PUNCTUATION", "'"),
+    ("He said \\bsq{OK to them and it paid well enough for all of us at the time.",
+     "‘", "EN_UNPAIRED_QUOTES", "PUNCTUATION", "’"),
 ])
 def test_real_slips_are_still_reported(answers, source, hit, rule, category, suggestion):
     answers.reply = lambda text: [match(text.index(hit), len(hit), rule, category,

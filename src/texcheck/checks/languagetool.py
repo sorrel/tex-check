@@ -162,6 +162,8 @@ def misread(prose, start: int, end: int, rule: str, replacements: list[dict],
     first = replacements[0]["value"] if replacements else ""
     if rule == "ROOM_COMPOUNDS":
         return hit.split()[0].lower() in OPEN_ROOMS
+    if rule == "EN_UNPAIRED_QUOTES":
+        return bool(_ELIDED.match(prose.text, start))
     if rule == "EN_SPECIFIC_CASE":
         word = hit.split()[0] if hit.split() else ""
         return word[:1].isupper() or word in _LOWER_BY_CHOICE
@@ -174,6 +176,11 @@ def misread(prose, start: int, end: int, rule: str, replacements: list[dict],
 
 
 _NEXT_WORD = re.compile(r"\s+(\w+)")
+
+#: Quotes LanguageTool takes for unpaired: an apostrophe for missing digits
+#: ('80s, '87-89), and a one-word quotation whose ’ it reads as an
+#: apostrophe (‘O’ Levels as O’Brien, ‘win’ as goin’).
+_ELIDED = re.compile(r"['’]\d|‘\w+’")
 
 #: "tea rooms": ROOM_COMPOUNDS wants these solid, but British usage writes
 #: them open as often as not. "bed room", "class room" are still reported.
