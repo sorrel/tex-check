@@ -125,7 +125,8 @@ def test_prose_keeps_style_suggestions(answers):
 
 def test_what_other_stages_check_is_turned_off():
     disabled = set(stage.DISABLED_RULES)
-    assert {"MORFOLOGIK_RULE_EN_GB", "ENGLISH_WORD_REPEAT_RULE", "WHITESPACE_RULE"} <= disabled
+    assert {"MORFOLOGIK_RULE_EN_GB", "ENGLISH_WORD_REPEAT_RULE", "WHITESPACE_RULE",
+            "MISSING_COMMA_AFTER_INTRODUCTORY_PHRASE"} <= disabled
     assert "BRE_STYLE_OXFORD_SPELLING" in stage.DISABLED_CATEGORIES   # the house spells -ise
 
 

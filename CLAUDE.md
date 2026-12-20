@@ -225,6 +225,9 @@ itself in a hint without quotes or `Self`.
   both clauses `RUN_ON_WORDS` (15) words or more to the nearest mark
   (`run_on`). On the two test books, 674 of these went down to 0. At 12, the
   2 that got through were not real run-ons.
+- Comma after an opening phrase ("In 1988 I ...", "At school we ...",
+  `MISSING_COMMA_AFTER_INTRODUCTORY_PHRASE`, 20 December 2026) is off:
+  the user never uses that comma, so it was wrong nearly every time.
 - Misreadings dropped (`misread`, 6 December 2026): a place's own name
   for its English one (`EN_SIMPLE_REPLACE_*` or a rule named after the
   word, checked against the places list; accented names without it);
