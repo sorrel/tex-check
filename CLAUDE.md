@@ -95,6 +95,9 @@ itself in a hint without quotes or `Self`.
   only suggest "cliches" (18 December 2026). The word's accented forms in
   the word lists and the larger British list now come first
   (`spelling.with_accents`), described as "é for è".
+  An accented word that list or macOS knows is not reported at all, and
+  LanguageTool's suggestions only to take accents off are dropped
+  (22 December 2026): one stage asked for "éclairs", another for "eclairs".
 - Footnotes are moved to the end of the prose and checked as their own
   paragraphs, so the sentence they interrupt reads whole.
 - House style bolds names (`\textbf{The The}`): bold capitalised words are

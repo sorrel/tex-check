@@ -29,7 +29,9 @@ Also dropped (`misread`, 6 December 2026): a place's own name for its
 English one (Nürnberg → Nuremberg), capitals for a phrase whose first word
 is already capitalised ("Brighton beach") or only "the" or a compass word
 ("northern Europe"), and anything just before a bold title starting with an
-article ("whose \\textbf{The Demon Haunted World}").
+article ("whose \\textbf{The Demon Haunted World}"). And a suggestion only to
+take a word's accents off (cliché → cliche, because both are in the text):
+the plain form is the one to report.
 """
 
 import re
@@ -40,6 +42,7 @@ from .. import languagetool
 from ..findings import Finding, Skipped
 from ..places import is_place
 from ..prose import BREAK, verse_spans
+from .spelling import plain
 
 NAME = "languagetool"
 TITLE = "LanguageTool"
@@ -160,6 +163,8 @@ def misread(prose, start: int, end: int, rule: str, replacements: list[dict],
     """Whether a match is LanguageTool misreading a choice the writer made."""
     hit = prose.text[start:end]
     first = replacements[0]["value"] if replacements else ""
+    if first and first.lower() == plain(hit) != hit.lower():
+        return True  # only takes the accents off
     if rule == "ROOM_COMPOUNDS":
         return hit.split()[0].lower() in OPEN_ROOMS
     if rule == "EN_UNPAIRED_QUOTES":
