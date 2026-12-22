@@ -235,6 +235,7 @@ def test_run_on_counts_words_to_the_nearest_mark():
      "EN_UNPAIRED_QUOTES", "PUNCTUATION", "’"),
     ("The last of the \\bsq{O} Levels and it paid well enough for all of us at the time.",
      "‘", "EN_UNPAIRED_QUOTES", "PUNCTUATION", "’"),
+    ("One cliche, then another clich\\'e.", "cliché", "EN_WORD_COHERENCY", "MISC", "cliche"),
 ])
 def test_choices_are_not_reported(answers, source, hit, rule, category, suggestion):
     answers.reply = lambda text: [match(text.index(hit), len(hit), rule, category,
@@ -252,6 +253,8 @@ def test_choices_are_not_reported(answers, source, hit, rule, category, suggesti
      "'", "EN_UNPAIRED_QUOTES", "PUNCTUATION", "'"),
     ("He said \\bsq{OK to them and it paid well enough for all of us at the time.",
      "‘", "EN_UNPAIRED_QUOTES", "PUNCTUATION", "’"),
+    ("Chocolate limes or eclairs.", "eclairs", "EN_DIACRITICS_REPLACE_ORTHOGRAPHY_ECLAIRS",
+     "TYPOS", "éclairs"),
 ])
 def test_real_slips_are_still_reported(answers, source, hit, rule, category, suggestion):
     answers.reply = lambda text: [match(text.index(hit), len(hit), rule, category,

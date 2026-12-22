@@ -16,7 +16,9 @@ Left alone by default, to keep the list to likely mistakes:
 * a part of a hyphenated word whose whole is known ("mindedly" in
   "absent-mindedly"): aspell checks the parts one by one, so the whole is put
   to the word lists, the larger British list (written solid, as it has no
-  hyphens) and macOS. The same part on its own is still checked.
+  hyphens) and macOS. The same part on its own is still checked;
+* accented words the larger British list or macOS knows (éclairs, crêpe):
+  aspell has no accented words, so it would ask for the accent to go.
 
 Words aspell rejects are also put to two larger dictionaries (see
 dictionaries.py). They are still findings; the note of which dictionary
@@ -192,6 +194,9 @@ def run(prose, settings) -> list[Finding]:
     if settings.macos and unknown:
         settings.progress(f"Spelling: asking macOS's dictionary about {len(unknown):,} words")
     macos = dictionaries.ask_macos(sorted(unknown)) if settings.macos else set()
+    for word in [w for w in unknown if plain(w) != w.lower()]:
+        if word in macos or word.lower() in (british or ()):
+            del unknown[word]
     forms = accented(accepted | (british or set()))
     unknown = {word: with_accents(word, hints, forms) for word, hints in unknown.items()}
     settings.stats[NAME] = {

@@ -230,6 +230,15 @@ def test_the_right_accent_is_suggested_first(monkeypatch, tmp_path):
 
 
 @needs_aspell
+def test_a_rightly_accented_word_is_not_reported(monkeypatch):
+    from texcheck import dictionaries
+    monkeypatch.setattr(dictionaries, "load", lambda path=None: {"éclairs", "eclairs", "synthesisers"})
+    monkeypatch.setattr(dictionaries, "ask_macos", lambda words, **kw: {"crêpe"} & set(words))
+    tex = r"\'Eclairs, \'eclairs, a cr\^epe, a cr\`epe and synthesisers"
+    assert messages(spelling, tex) == ["crèpe", "synthesisers"]
+
+
+@needs_aspell
 def test_macos_and_word_lists_vouch_for_compounds(monkeypatch, tmp_path):
     from texcheck import dictionaries
     monkeypatch.setattr(dictionaries, "ask_macos",
