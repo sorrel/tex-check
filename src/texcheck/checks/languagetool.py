@@ -32,6 +32,10 @@ is already capitalised ("Brighton beach") or only "the" or a compass word
 article ("whose \\textbf{The Demon Haunted World}"). And a suggestion only to
 take a word's accents off (cliché → cliche, because both are in the text):
 the plain form is the one to report.
+
+Sentences beginning with "I" (23 December 2026): a memoir is full of them, so
+a run is reported once, at its fourth sentence, without suggestions
+("Furthermore, I"). LanguageTool reports the third and every one after it.
 """
 
 import re
@@ -77,6 +81,11 @@ AT_ONCE = 4
 RUN_ON_WORDS = 15
 _CLAUSE_END = re.compile(r"[.!?;:,()\u2014\u2013\u201c\u201d]|--+|\n\n")
 _WORDS = re.compile(r"\w+(?:['\u2019]\w+)*")
+
+#: LanguageTool's "three successive sentences begin with the same word".
+_SAME_START = "ENGLISH_WORD_REPEAT_BEGINNING_RULE"
+FOUR_WITH_I = "Four sentences in a row begin with “I”"
+_I_SENTENCE = re.compile(r"[.!?…\n]\W*I\b")
 
 _ARTICLES = {"The", "A", "An"}
 _LOWER_BY_CHOICE = {"the", "northern", "southern", "eastern", "western", "central",
@@ -129,8 +138,8 @@ def run(prose, settings) -> list[Finding]:
         raise Skipped(str(err)) from err
     found = []
     verse = verse_spans(text)
-    for (base, _), matches in zip(chunks, answers, strict=True):
-        for m in matches:
+    for (base, chunk_end), matches in zip(chunks, answers, strict=True):
+        for m in fourth_with_i(text[base:chunk_end], matches):
             start = base + m["offset"]
             end = start + m["length"]
             if end <= start or all(prose.bold[start:end]):
@@ -148,6 +157,26 @@ def run(prose, settings) -> list[Finding]:
                 group=kind_of(rule["id"], rule["category"]["id"]),
             ))
     return found
+
+
+def fourth_with_i(text: str, matches: list[dict]) -> list[dict]:
+    """`matches` with only the fourth of each run of sentences that begin
+    with "I", reworded; everything else as it was."""
+    kept = []
+    last = None   # the run's match before this one, and how many it has had
+    count = 0
+    for m in sorted(matches, key=lambda m: m["offset"]):
+        at = m["offset"]
+        if m["rule"]["id"] != _SAME_START or text[at:at + m["length"]] != "I":
+            kept.append(m)
+            continue
+        # A new run has two unreported "I" sentences before its first match.
+        same_run = last is not None and len(_I_SENTENCE.findall(text, last, at)) < 2
+        count = count + 1 if same_run else 1
+        last = at
+        if count == 2:   # LanguageTool's first match is the third sentence
+            kept.append(m | {"message": FOUR_WITH_I, "replacements": []})
+    return kept
 
 
 def run_on(text: str, start: int, end: int) -> bool:
