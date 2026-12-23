@@ -231,6 +231,10 @@ itself in a hint without quotes or `Self`.
 - Comma after an opening phrase ("In 1988 I ...", "At school we ...",
   `MISSING_COMMA_AFTER_INTRODUCTORY_PHRASE`, 20 December 2026) is off:
   the user never uses that comma, so it was wrong nearly every time.
+- Sentences beginning with "I" (`fourth_with_i`, 23 December 2026): the books
+  are memoirs, so a run is reported once, at its fourth sentence, with no
+  suggestions. LanguageTool reports the third and each one after. Other
+  words ("He", "The") are still reported at three.
 - Misreadings dropped (`misread`, 6 December 2026): a place's own name
   for its English one (`EN_SIMPLE_REPLACE_*` or a rule named after the
   word, checked against the places list; accented names without it);

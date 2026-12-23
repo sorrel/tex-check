@@ -1,5 +1,6 @@
 """LanguageTool: its matches turned into findings, and its local server."""
 
+import re
 import shutil
 
 import pytest
@@ -266,3 +267,45 @@ def test_without_the_gazetteer_only_accented_names_count_as_places(answers):
     answers.reply = lambda text: [match(text.index("Köln"), 4, "EN_SIMPLE_REPLACE_KÖLN", "MISC",
                                         replacements=("Cologne",))]
     assert stage.run(extract(body("On to Köln.")), Settings()) == []
+
+
+# ── sentences beginning with "I": only four in a row, once ──
+
+def third_and_later(text: str) -> list[dict]:
+    """LanguageTool's answer: each sentence that is at least the third in a
+    row to begin with the same word."""
+    found, last, run, at = [], "", 0, 0
+    for sentence in re.split(r"(?<=[.!?])\s+", text.strip()):
+        at = text.index(sentence, at)
+        word = re.match(r"\w+", sentence).group()
+        run = run + 1 if word == last else 1
+        last = word
+        if run >= 3:
+            found.append(match(at, len(word), "ENGLISH_WORD_REPEAT_BEGINNING_RULE",
+                               "REPETITIONS_STYLE", replacements=(f"Furthermore, {word}",)))
+        at += len(sentence)
+    return found
+
+
+THREE = "I woke up very early. I ate some toast by the window. I ran for the bus."
+
+
+@pytest.mark.parametrize(("text", "hits"), [
+    (THREE, []),
+    (THREE + " I missed it.", ["I missed"]),
+    (THREE + " I missed it. I'd run for nothing. I walked.", ["I missed"]),
+    (THREE + " It had gone. " + THREE, []),
+    (THREE + " I missed it. It had gone. " + THREE + " I caught it.", ["I missed", "I caught"]),
+])
+def test_only_four_sentences_in_a_row_with_i_are_reported(answers, text, hits):
+    answers.reply = third_and_later
+    prose = extract(body(text))
+    found = stage.run(prose, Settings())
+    assert [f.start for f in found] == [prose.text.index(hit) for hit in hits]
+    assert all(f.suggestions == [] and "four" in f.message.lower() for f in found)
+
+
+def test_three_sentences_in_a_row_with_another_word_are_still_reported(answers):
+    answers.reply = third_and_later
+    [found] = stage.run(extract(body(THREE.replace("I ", "He "))), Settings())
+    assert found.suggestions == ["Furthermore, He"]
