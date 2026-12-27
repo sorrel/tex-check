@@ -43,11 +43,13 @@ REPEAT_LETTERS = 4
 #: On the two test books (25 November 2026) none had fewer than 5.
 LINES_UNDER_TITLE = 3
 #: A page's text runs to the foot if its last line is within this many
-#: points of the book's usual foot. Pages end a little higher or lower
-#: (35-45 pt up on the test book), but less than a line (14 pt). Front
-#: matter and pages cut short by a chapter's end or a picture do not reach
-#: it, and have no lone lines to speak of.
-FOOT = 10.0
+#: points of the book's usual foot: two lines or so, as TeX often ends a
+#: page early (34-63 pt up on the test books; at 10 pt, 40% of pages were
+#: left out). Front matter and pages cut short by a chapter's end or a
+#: picture do not reach it, and have no lone lines to speak of.
+FOOT = 30.0
+#: A line starting this far right of the margin is indented: a new paragraph.
+INDENT = 5.0
 #: A page whose only text is the last lines of a paragraph, this many or
 #: fewer, is reported with the widows: the end of a chapter on a page alone.
 STUB_LINES = 3
@@ -124,7 +126,7 @@ def find(pages: list[list[Word]], titles: set[int] | frozenset = frozenset(),
         overleaf = measured[at + 1] if at + 1 < len(measured) and part_of[at + 1] is None else None
         stacks, stacked = _tall_stacks(page)
         pairs = [h for h in _stacks_on(page) if not (h.kind == "above" and id(h.word) in stacked)]
-        widow = _widow(page, before)
+        widow = _widow(page, before, spacing)
         runts = [h for h in _runts(page, carried_full) if not (widow and h.line == 1)]
         hits += (_title_at_foot(page, overleaf) + widow
                  + (_orphan(page, overleaf) if _to_foot(page, foot) else [])
@@ -262,22 +264,30 @@ def _part_side(page: _Page, part: int) -> list[Hit]:
 
 # ── a paragraph's last line alone at the top, first line alone at the foot ──
 
-def _widow(page: _Page, before: _Page | None) -> list[Hit]:
+def _widow(page: _Page, before: _Page | None, spacing: float) -> list[Hit]:
     """The page opens with a paragraph's last line: `before` (the page
-    before) ran full to its foot, and this first line ends short, with a
-    paragraph's closing mark (a line cut short by a picture has none).
+    before) ran full to its foot, and this first line, not indented, has a
+    paragraph's closing mark (a line cut short by a picture has none) and
+    ends short, or is as wide as the text with a gap or an indent below.
     Or the page's only text is a paragraph's last few lines (up to
     STUB_LINES): the end of a chapter carried over onto a page of its own.
     Short is measured against the page before's text width: a page with
     only this line on it has no margins of its own."""
-    if before is None or page.text == 0 or any(page.title[:page.text]):
+    if before is None or page.text == 0 or page.title[0]:
         return []
     width = before.right - before.left - SHORT_OF_MARGIN
     def ends(index: int) -> bool:   # line `index` ends a paragraph, short of the margin
         ln = page.lines[index]
         return ln[-1].text[-1] in _ENDS_PARAGRAPH and ln[-1].x1 - ln[0].x0 < width
+    def ends_full() -> bool:   # the first line ends its paragraph at the margin
+        if page.text < 2 or first[-1].text[-1] not in _ENDS_PARAGRAPH:
+            return False
+        below = page.lines[1][0]
+        return first[0].y - below.y > spacing + NOTE_TIGHTER or below.x0 - page.left > INDENT
     first = page.lines[0]
-    if ends(0):
+    if first[0].x0 - page.left > INDENT:
+        return []   # a paragraph of one line
+    if ends(0) or ends_full():
         text = " ".join(w.text for w in first)
         if len(first) == 1:
             message = f"one word alone at the top of the page, the last of its paragraph: “{text}”"
@@ -285,7 +295,7 @@ def _widow(page: _Page, before: _Page | None) -> list[Hit]:
             message = f"last line of a paragraph alone at the top of the page: “{text}”"
         return [Hit("widow", page.number, 1, first[0], message)]
     lines = page.text
-    if lines <= STUB_LINES and ends(lines - 1):
+    if lines <= STUB_LINES and not any(page.title[:lines]) and ends(lines - 1):
         last = " ".join(w.text for w in page.lines[lines - 1])
         return [Hit("widow", page.number, 1, first[0],
                     f"only the last {lines} lines of a paragraph on the page, ending “{last}”")]

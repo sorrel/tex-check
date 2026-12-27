@@ -188,9 +188,11 @@ itself in a hint without quotes or `Self`.
 - Lone lines (asked for 1 December 2026): a paragraph's last line alone
   at the top of a page (`widow`), or its first line alone at the foot
   (`orphan`). Only between pages whose text runs to the book's usual foot
-  (the most common last-line height, within `FOOT`, 10 pt: pages end
-  35-45 pt up on the test book), which leaves out front matter and pages
-  cut short. A one-line page has no margins of its own, so a widow's
+  (the most common last-line height, within `FOOT`, 30 pt: pages end
+  34-63 pt up on the test books), which leaves out front matter and pages
+  cut short. It was 10 pt until 27 December 2026, which skipped 40% of
+  pages. A last line as wide as the text counts too, known by the gap or
+  indent below it. A one-line page has no margins of its own, so a widow's
   width is measured against the page before's. Orphans after a heading
   are left to "headings at the foot". Test book: 6 of each.
   Footnotes (1 December 2026, a one-word widow after a page of notes was

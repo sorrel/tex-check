@@ -450,6 +450,44 @@ def test_a_paragraphs_last_line_alone_at_the_top_of_a_page():
         (1, 1, "last line of a paragraph alone at the top of the page: “all the way back to the house.”")]
 
 
+ENDED = "the gate was shut and the dog was barking at the old gate."
+
+
+@pytest.mark.parametrize(("next_y", "indent"), [(576, 0), (588, 15)])
+def test_a_last_line_as_wide_as_the_text_alone_at_the_top(next_y, indent):
+    """It fills the line: the gap or the indent below says the paragraph ended."""
+    pages = [_full_page(), page(line(600, ENDED), line(next_y, FULL, indent=indent),
+                                *[line(next_y - 12 * n, FULL) for n in range(1, 9)])]
+    assert _kinds(pages, "widow") == [
+        (1, 1, f"last line of a paragraph alone at the top of the page: “{ENDED}”")]
+
+
+def test_a_full_first_line_ending_a_sentence_is_fine_if_the_paragraph_goes_on():
+    pages = [_full_page(), page(line(600, ENDED), *[line(588 - 12 * n, FULL) for n in range(9)])]
+    assert _kinds(pages, "widow") == []
+
+
+def test_a_one_line_paragraph_at_the_top_is_not_a_last_line():
+    """Indented itself, so it starts a paragraph."""
+    pages = [_full_page(), page(line(600, ENDED, indent=15), line(588, FULL, indent=15),
+                                *[line(576 - 12 * n, FULL) for n in range(8)])]
+    assert _kinds(pages, "widow") == []
+
+
+def test_a_last_line_alone_above_a_heading():
+    heading = line(570, "The Road", full=False)
+    pages = [_full_page(), page(line(600, "and so it ended.", full=False), heading,
+                                *[line(546 - 12 * n, FULL) for n in range(6)])]
+    assert [p for p, _, _ in _kinds(pages, "widow", titles={id(w) for w in heading})] == [1]
+
+
+def test_a_page_ending_a_line_or_two_above_the_usual_foot_still_runs_on():
+    higher = page(*[line(600 - 12 * n, FULL) for n in range(8)])   # 24 pt up
+    pages = [_full_page(), _full_page(), higher,
+             page(line(600, "and so it ended.", full=False), *[line(588 - 12 * n, FULL) for n in range(9)])]
+    assert [p for p, _, _ in _kinds(pages, "widow")] == [3]
+
+
 def test_a_paragraph_that_goes_on_down_the_page_is_fine():
     pages = [page(line(600, FULL)),
              page(line(600, FULL), line(588, "and so it ended.", full=False),
