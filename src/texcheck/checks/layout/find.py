@@ -34,10 +34,10 @@ STACK_LINES = 3
 TALL_STACK_LINES = 4
 #: How near the margin, in points, a word must be to count as at the edge.
 EDGE = 2.0
-#: Only a word of at least this many letters counts as starting or ending two
-#: lines running: short ones are too common to be worth resetting a line for
-#: (asked for 27 December 2026).
-EDGE_LETTERS = 4
+#: Only a word of at least this many letters counts as repeated from line to
+#: line (starting or ending two running, directly above, stacks): short ones
+#: are too common to be worth resetting a line for (asked for 27 December 2026).
+REPEAT_LETTERS = 4
 #: A heading needs at least this many lines of text below it on its page
 #: when the text goes on overleaf; fewer, and it sits at the foot, cut off.
 #: On the two test books (25 November 2026) none had fewer than 5.
@@ -384,7 +384,7 @@ def _stacks_on(page: _Page) -> list[Hit]:
 
 def _stacks(page: _Page, index: int) -> list[Hit]:
     """Line `index` against the line above: the same word starting or ending
-    both (if it has EDGE_LETTERS letters), or exactly above itself."""
+    both, or exactly above itself, if it has REPEAT_LETTERS letters."""
     upper, lower, at = page.lines[index - 1], page.lines[index], index + 1
     up_keys, low_keys = page.keys[index - 1], page.keys[index]
     hits = []
@@ -403,7 +403,7 @@ def _stacks(page: _Page, index: int) -> list[Hit]:
 
 
 def _long_enough(word_key: str) -> bool:
-    return sum(ch.isalpha() for ch in word_key) >= EDGE_LETTERS
+    return sum(ch.isalpha() for ch in word_key) >= REPEAT_LETTERS
 
 
 def _above(page: _Page, index: int, skip_first: bool, skip_last: bool) -> list[tuple[Word, Word]]:
@@ -417,7 +417,7 @@ def _above(page: _Page, index: int, skip_first: bool, skip_last: bool) -> list[t
     pairs = []
     last, up_last = len(lower) - 1, len(upper) - 1
     for i, (word, k) in enumerate(zip(lower, page.keys[index], strict=True)):
-        if not k or (i == 0 and skip_first) or (i == last and skip_last):
+        if not _long_enough(k) or (i == 0 and skip_first) or (i == last and skip_last):
             continue
         for j in where.get(k, ()):
             if (i == j == 0) or (i == last and j == up_last):
@@ -448,7 +448,9 @@ def _tall_stacks(page: _Page) -> tuple[list[Hit], set[int]]:
             continue
         upper = list(zip(page.lines[index - 1], page.keys[index - 1], strict=True))
         for word, k in zip(page.lines[index], page.keys[index], strict=True):
-            near = [(_shift(up, word), up) for up, uk in upper if k and uk == k]
+            if not _long_enough(k):
+                continue
+            near = [(_shift(up, word), up) for up, uk in upper if uk == k]
             near = [(shift, up) for shift, up in near if shift < TALL_STACK_SHIFT]
             if near:
                 shift, up = min(near, key=lambda pair: pair[0])

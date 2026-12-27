@@ -55,9 +55,9 @@ LAYOUT_GROUPS = [
     ("lone-i", "Lone “I”s at line edges", "two or more in one paragraph"),
     ("starts", "Same word starting lines", "two lines running, four letters or more"),
     ("ends", "Same word ending lines", "two lines running, four letters or more"),
-    ("tall-stack", "Word stacked four high", "the same word on four or more lines running, even askew"),
-    ("stack", "Word stacked three high", "the same word on three lines running, a little askew"),
-    ("above", "Word above itself", "exactly on top of the same word"),
+    ("tall-stack", "Word stacked four high", "four or more lines running, even askew, four letters or more"),
+    ("stack", "Word stacked three high", "three lines running, a little askew, four letters or more"),
+    ("above", "Word above itself", "exactly on top of the same word, four letters or more"),
 ]
 
 #: The fonts stage's groups, worst first, keyed by the finding's kind.

@@ -120,6 +120,15 @@ def test_a_point_out_of_line_is_not_directly_above():
     assert hits(_stacked(150, 151)) == []
 
 
+@pytest.mark.parametrize("word", ["the", "was", "it’s"])
+def test_a_word_under_four_letters_is_not_directly_above(word):
+    assert hits(_stacked(150, 150, word=word)) == []
+
+
+def test_a_four_letter_word_is_directly_above():
+    assert hits(_stacked(150, 150, word="road")) == ["“road” directly above “road”"]
+
+
 def test_not_above_when_only_near():
     upper = [Word("over", 40, 60, 600), Word("garden", 150, 180, 600), Word("wall", 320, 340, 600)]
     lower = [Word("into", 40, 60, 588), Word("garden", 200, 230, 588), Word("shed", 320, 340, 588)]
@@ -295,6 +304,17 @@ def test_four_running_may_lean_further_than_three():
 
 def kinds(*pages) -> list[tuple[str, str]]:
     return [(h.kind, h.message) for h in layout.find(list(pages))]
+
+
+@pytest.mark.parametrize("lines", [3, 4])
+def test_a_word_under_four_letters_is_not_a_stack(lines):
+    assert hits(_stacked(*[150] * lines, word="the")) == []
+
+
+@pytest.mark.parametrize("lines", [3, 4])
+def test_a_four_letter_word_is_a_stack(lines):
+    assert hits(_stacked(*[150] * lines, word="road")) == [
+        f"“road” on {lines} lines running, one above another"]
 
 
 def test_two_askew_is_not_a_stack():
