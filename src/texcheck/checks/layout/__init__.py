@@ -17,10 +17,10 @@ back to the source, so every finding still opens at its line:column.
 * **Runts:** a paragraph whose last line is a single word.
 * **Lone "I"s at the edges:** a line that starts or ends with the word "I",
   twice or more in one paragraph.
-* **Stacks:** the same word starting, or ending, two lines running
-  (four letters or more); the same word on three lines running, one above another a little askew,
-  or on four or more even at an angle;
-  and any word exactly above the same word (askew is fine for two).
+* **Stacks**, of words of four letters or more: the same word starting, or
+  ending, two lines running; the same word on three lines running, one
+  above another a little askew, or on four or more even at an angle; and
+  a word exactly above the same word (askew is fine for two).
 
 The modules: find.py (the checks and their thresholds), repair.py (words
 PDFKit ran together), match.py (typeset words back to the prose).

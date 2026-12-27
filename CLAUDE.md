@@ -279,8 +279,8 @@ its absence would publish it.
   - "directly above" means left edges within half a point (`ABOVE_POINTS`);
     it was centres within 10% of the word's width.
   - Lone "I"s: two or more in one paragraph; no count per page.
-  - Starting or ending two lines running: words of four letters or more
-    (`EDGE_LETTERS`). Shorter ones still count for stacks and "directly above".
+  - Words of four letters or more only (`REPEAT_LETTERS`), for all of them:
+    starting or ending two lines running, "directly above" and stacks.
   - Stacks (asked for 24 November 2026): three lines of the same word with
     centres within 75% of a width (`STACK_SHIFT`); four or more at any
     overlap (`TALL_STACK_SHIFT`, own group).
