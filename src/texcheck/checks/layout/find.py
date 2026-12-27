@@ -33,6 +33,9 @@ STACK_LINES = 3
 TALL_STACK_LINES = 4
 #: How near the margin, in points, a word must be to count as at the edge.
 EDGE = 2.0
+#: Words that may start or end two lines running: "the" is too common to
+#: be worth resetting a line for (asked for 27 December 2026).
+EDGE_IGNORE = {"the"}
 #: A heading needs at least this many lines of text below it on its page
 #: when the text goes on overleaf; fewer, and it sits at the foot, cut off.
 #: On the two test books (25 November 2026) none had fewer than 5.
@@ -385,17 +388,17 @@ def _stacks_on(page: _Page) -> list[Hit]:
 
 def _stacks(page: _Page, index: int) -> list[Hit]:
     """Line `index` against the line above: the same word starting or ending
-    both, or squarely above itself."""
+    both (EDGE_IGNORE words aside), or squarely above itself."""
     upper, lower, at = page.lines[index - 1], page.lines[index], index + 1
     up_keys, low_keys = page.keys[index - 1], page.keys[index]
     hits = []
     starts = (len(upper) > 1 and len(lower) > 1
               and upper[0].x0 <= page.left + EDGE and lower[0].x0 <= page.left + EDGE)
-    if starts and up_keys[0] and up_keys[0] == low_keys[0]:
+    if starts and up_keys[0] and up_keys[0] == low_keys[0] and low_keys[0] not in EDGE_IGNORE:
         hits.append(Hit("starts", page.number, at, lower[0],
                         f"“{shown(lower[0])}” starts two lines running"))
     ends = page.full[index - 1] and page.full[index]
-    if ends and up_keys[-1] and up_keys[-1] == low_keys[-1]:
+    if ends and up_keys[-1] and up_keys[-1] == low_keys[-1] and low_keys[-1] not in EDGE_IGNORE:
         hits.append(Hit("ends", page.number, at, lower[-1],
                         f"“{shown(lower[-1])}” ends two lines running"))
     hits += [Hit("above", page.number, at, word, f"“{shown(word)}” directly above “{shown(up)}”")

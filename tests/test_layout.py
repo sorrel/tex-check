@@ -78,9 +78,9 @@ def test_lone_i_across_a_page():
 
 def test_same_word_starting_two_lines_running():
     assert hits(page(
-        line(600, "the gate was shut and the dog was barking at"),
-        line(588, "the gate as if it knew we were there.", full=False),
-    )) == ["“the” starts two lines running"]  # the two “gate”s overlap by only half
+        line(600, "our gate was shut and the dog was barking at"),
+        line(588, "our gate as if it knew we were there.", full=False),
+    )) == ["“our” starts two lines running"]  # the two “gate”s overlap by only half
 
 
 def test_same_word_ending_two_lines_running():
@@ -90,6 +90,14 @@ def test_same_word_ending_two_lines_running():
         line(576, "round.", full=False),
     ))
     assert "“and” ends two lines running" in found
+
+
+def test_the_starting_or_ending_lines_is_fine():
+    assert hits(page(
+        line(600, "The gate was shut and a dog was barking at the"),
+        line(588, "the man who had come up from a village by the"),
+        line(576, "river.", full=False),
+    )) == ["one word on the last line of a paragraph: “river.”"]
 
 
 def test_word_directly_above_the_same_word():
@@ -149,11 +157,11 @@ def test_no_pdf_skips_the_stage(tmp_path):
 def test_a_stray_mark_at_the_page_edge_does_not_move_the_margin():
     stray = [Word(".", 0, 0.5, 300)]
     assert hits(page(
-        line(600, "the gate was shut and the dog was barking at"),
-        line(588, "the dog as if it knew we were there and so"),
+        line(600, "our gate was shut and the dog was barking at"),
+        line(588, "our dog as if it knew we were there and so"),
         line(576, "went home.", full=False),
         stray,
-    ))[0] == "“the” starts two lines running"
+    ))[0] == "“our” starts two lines running"
 
 
 def test_glued_lines_are_split_into_the_books_words():
@@ -202,19 +210,19 @@ def test_messages_keep_the_word_as_written():
 
 def test_titles_are_not_compared():
     """A section or chapter title is not part of the running text."""
-    heading = line(588, "The Road", full=False)
+    heading = line(588, "Our Road", full=False)
     pages = [page(
-        line(600, "the last words of the chapter before this one were", ),
-        line(594, "the end.", full=False),
+        line(600, "our last words of the chapter before this one were", ),
+        line(594, "our end.", full=False),
         heading,
-        line(576, "The road ran on and the dog ran with it, and we ran"),
+        line(576, "Our road ran on and the dog ran with it, and we ran"),
         line(564, "home.", full=False),
     )]
     titles = {id(w) for w in pages[0] if w in heading}
-    assert "“The” starts two lines running" not in [h.message for h in layout.find(pages, titles)]
+    assert "“Our” starts two lines running" not in [h.message for h in layout.find(pages, titles)]
     assert sorted(h.message for h in layout.find(pages, titles)) == [
         "one word on the last line of a paragraph: “home.”",
-        "“the” starts two lines running",
+        "“our” starts two lines running",
     ]
 
 
