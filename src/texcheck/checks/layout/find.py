@@ -13,14 +13,15 @@ from itertools import pairwise
 from ...pdfwords import Line, Word
 from .words import body, key, shown
 
-PARAGRAPH_I = 2   # lone "I"s at line edges in one paragraph that are too many
-PAGE_I = 3        # ... and on one page
+#: Lone "I"s at line edges in one paragraph that are too many. Ones in
+#: separate paragraphs are fine, however many (asked for 27 December 2026).
+PARAGRAPH_I = 2
 #: How far short of the right margin, in points, a line must end to close a paragraph.
 SHORT_OF_MARGIN = 15.0
-#: "Directly above": the two centres at most this share of the word's width
-#: apart. Askew is fine (asked for 23 November 2026): only a word squarely on
-#: top of itself looks wrong. On the test book: 50% gave 447, 10% gives 148.
-ABOVE_SHIFT = 0.10
+#: "Directly above": the two words start within this many points of each
+#: other, so the letters line up exactly (asked for 27 December 2026). Left
+#: edges, not centres: a comma after one of them does not matter.
+ABOVE_POINTS = 0.5
 #: Stacks: the same word on several lines running, each word's centre at
 #: most this share of the word's width from the one above (1.0 is "the two
 #: overlap"). Askew counts (asked for 24 November 2026): three of a word
@@ -33,9 +34,10 @@ STACK_LINES = 3
 TALL_STACK_LINES = 4
 #: How near the margin, in points, a word must be to count as at the edge.
 EDGE = 2.0
-#: Words that may start or end two lines running: "the" is too common to
-#: be worth resetting a line for (asked for 27 December 2026).
-EDGE_IGNORE = {"the"}
+#: Only a word of at least this many letters counts as starting or ending two
+#: lines running: short ones are too common to be worth resetting a line for
+#: (asked for 27 December 2026).
+EDGE_LETTERS = 4
 #: A heading needs at least this many lines of text below it on its page
 #: when the text goes on overleaf; fewer, and it sits at the foot, cut off.
 #: On the two test books (25 November 2026) none had fewer than 5.
@@ -336,26 +338,20 @@ def _runts(page: _Page, carried_full: bool) -> list[Hit]:
 # ── lone "I"s at the edges ──
 
 def _lone_is(page: _Page) -> list[Hit]:
-    """Lone "I"s at line edges: PARAGRAPH_I in a paragraph, or PAGE_I on a
-    page not already counted in a paragraph."""
+    """Lone "I"s at line edges, PARAGRAPH_I or more in one paragraph. A
+    paragraph that goes on overleaf counts as far as the page's text runs."""
     hits = []
-    on_page: list[int] = []        # line numbers, once per lone I
-    in_paragraph: list[int] = []
+    in_paragraph: list[int] = []   # line numbers, once per lone I
     for index, ln in enumerate(page.lines):
         if page.title[index]:
             in_paragraph = []  # a title ends the paragraph before it
             continue
-        edges = _edge_is(ln, page.left, page.right)
-        in_paragraph += [index + 1] * edges
-        on_page += [index + 1] * edges
-        if page.full[index]:
+        in_paragraph += [index + 1] * _edge_is(ln, page.left, page.right)
+        if page.full[index] and index + 1 not in (page.text, len(page.lines)):
             continue
-        if len(in_paragraph) >= PARAGRAPH_I:  # the paragraph ends here
-            hits.append(_lone_i_hit(page, in_paragraph, "in this paragraph"))
-            on_page = [n for n in on_page if n not in in_paragraph]
+        if len(in_paragraph) >= PARAGRAPH_I:  # the paragraph, or the page's text, ends here
+            hits.append(_lone_i_hit(page, in_paragraph))
         in_paragraph = []
-    if len(on_page) >= PAGE_I:
-        hits.append(_lone_i_hit(page, on_page, "on this page"))
     return hits
 
 
@@ -366,13 +362,13 @@ def _edge_is(line: Line, left: float, right: float) -> int:
     return starts + ends
 
 
-def _lone_i_hit(page: _Page, numbers: list[int], where: str) -> Hit:
+def _lone_i_hit(page: _Page, numbers: list[int]) -> Hit:
     first = page.lines[numbers[0] - 1]
     word = first[0] if key(first[0]) == "i" else first[-1]
     distinct = sorted(set(numbers))
     lines = ("line " if len(distinct) == 1 else "lines ") + ", ".join(map(str, distinct))
     return Hit("lone-i", page.number, numbers[0], word,
-               f"{len(numbers)} lone “I”s at line edges {where} ({lines})")
+               f"{len(numbers)} lone “I”s at line edges in this paragraph ({lines})")
 
 
 # ── stacks ──
@@ -388,17 +384,17 @@ def _stacks_on(page: _Page) -> list[Hit]:
 
 def _stacks(page: _Page, index: int) -> list[Hit]:
     """Line `index` against the line above: the same word starting or ending
-    both (EDGE_IGNORE words aside), or squarely above itself."""
+    both (if it has EDGE_LETTERS letters), or exactly above itself."""
     upper, lower, at = page.lines[index - 1], page.lines[index], index + 1
     up_keys, low_keys = page.keys[index - 1], page.keys[index]
     hits = []
     starts = (len(upper) > 1 and len(lower) > 1
               and upper[0].x0 <= page.left + EDGE and lower[0].x0 <= page.left + EDGE)
-    if starts and up_keys[0] and up_keys[0] == low_keys[0] and low_keys[0] not in EDGE_IGNORE:
+    if starts and up_keys[0] == low_keys[0] and _long_enough(low_keys[0]):
         hits.append(Hit("starts", page.number, at, lower[0],
                         f"“{shown(lower[0])}” starts two lines running"))
     ends = page.full[index - 1] and page.full[index]
-    if ends and up_keys[-1] and up_keys[-1] == low_keys[-1] and low_keys[-1] not in EDGE_IGNORE:
+    if ends and up_keys[-1] == low_keys[-1] and _long_enough(low_keys[-1]):
         hits.append(Hit("ends", page.number, at, lower[-1],
                         f"“{shown(lower[-1])}” ends two lines running"))
     hits += [Hit("above", page.number, at, word, f"“{shown(word)}” directly above “{shown(up)}”")
@@ -406,8 +402,12 @@ def _stacks(page: _Page, index: int) -> list[Hit]:
     return hits
 
 
+def _long_enough(word_key: str) -> bool:
+    return sum(ch.isalpha() for ch in word_key) >= EDGE_LETTERS
+
+
 def _above(page: _Page, index: int, skip_first: bool, skip_last: bool) -> list[tuple[Word, Word]]:
-    """(word, the same word squarely above it) for each word of line `index`.
+    """(word, the same word exactly above it) for each word of line `index`.
     Words already reported as starting or ending both lines are left out,
     and so are first-on-first and last-on-last (those are starts and ends)."""
     upper, lower = page.lines[index - 1], page.lines[index]
@@ -422,7 +422,7 @@ def _above(page: _Page, index: int, skip_first: bool, skip_last: bool) -> list[t
         for j in where.get(k, ()):
             if (i == j == 0) or (i == last and j == up_last):
                 continue
-            if _shift(upper[j], word) <= ABOVE_SHIFT:
+            if abs(upper[j].x0 - word.x0) <= ABOVE_POINTS:
                 pairs.append((word, upper[j]))
                 break
     return pairs

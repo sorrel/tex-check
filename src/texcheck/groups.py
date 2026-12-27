@@ -52,12 +52,12 @@ LAYOUT_GROUPS = [
     ("widow", "Last lines alone at the top", "a paragraph's last line carried over to the next page"),
     ("orphan", "First lines alone at the foot", "a paragraph's first line left behind on the page before"),
     ("runt", "One-word last lines", "a paragraph ending in a single word"),
-    ("lone-i", "Lone “I”s at line edges", "too many in a paragraph or on a page"),
-    ("starts", "Same word starting lines", "two lines running"),
-    ("ends", "Same word ending lines", "two lines running"),
+    ("lone-i", "Lone “I”s at line edges", "two or more in one paragraph"),
+    ("starts", "Same word starting lines", "two lines running, four letters or more"),
+    ("ends", "Same word ending lines", "two lines running, four letters or more"),
     ("tall-stack", "Word stacked four high", "the same word on four or more lines running, even askew"),
     ("stack", "Word stacked three high", "the same word on three lines running, a little askew"),
-    ("above", "Word above itself", "squarely on top of the same word"),
+    ("above", "Word above itself", "exactly on top of the same word"),
 ]
 
 #: The fonts stage's groups, worst first, keyed by the finding's kind.
