@@ -275,14 +275,15 @@ its absence would publish it.
 ## Not done yet
 
 - Layout thresholds (`checks/layout/find.py` constants) are the user's to set;
-  "directly above" means centres within 10% of the word width (askew is
-  fine, by request); still the largest group. Stacks (asked for 24 November
-  2026): three lines of the same word with centres within 75% of a width
-  (`STACK_SHIFT`, 26 on the test book); four or more at any overlap
-  (`TALL_STACK_SHIFT`, own group, 4).
-- "the" starting or ending two lines running is not reported (asked for
-  27 December 2026, `EDGE_IGNORE`), nor three or more of it at an edge;
-  elsewhere in the line it still counts for stacks and "directly above".
+  tightened 27 December 2026, as there were too many to go through:
+  - "directly above" means left edges within half a point (`ABOVE_POINTS`);
+    it was centres within 10% of the word's width.
+  - Lone "I"s: two or more in one paragraph; no count per page.
+  - Starting or ending two lines running: words of four letters or more
+    (`EDGE_LETTERS`). Shorter ones still count for stacks and "directly above".
+  - Stacks (asked for 24 November 2026): three lines of the same word with
+    centres within 75% of a width (`STACK_SHIFT`); four or more at any
+    overlap (`TALL_STACK_SHIFT`, own group).
 - Headings at the foot and part pages (asked for 25 November 2026): a
   title with fewer than `LINES_UNDER_TITLE` (3) lines below it when the
   text goes on overleaf; a `\part`'s page (grey in house style; the books

@@ -65,34 +65,42 @@ def test_one_lone_i_is_fine():
     )) == []
 
 
-def test_lone_i_across_a_page():
+def test_lone_is_in_separate_paragraphs_are_fine():
     paragraphs = []
     y = 600
     for _ in range(3):
         paragraphs.append(line(y, "and then later in the evening, I"))
         paragraphs.append(line(y - 12, "went home again.", full=False))
         y -= 24
-    found = hits(page(*paragraphs))
-    assert found == ["3 lone “I”s at line edges on this page (lines 1, 3, 5)"]
+    assert not any("lone" in h for h in hits(page(*paragraphs)))
+
+
+def test_lone_is_in_a_paragraph_that_goes_on_overleaf():
+    assert hits(page(
+        line(600, "it was late and the rain was heavy so I"),
+        line(588, "went back along the road in the dark and I"),
+        line(576, "found the house was there with a lamp lit up"),
+    )) == ["2 lone “I”s at line edges in this paragraph (lines 1, 2)"]
 
 
 def test_same_word_starting_two_lines_running():
     assert hits(page(
-        line(600, "our gate was shut and the dog was barking at"),
-        line(588, "our gate as if it knew we were there.", full=False),
-    )) == ["“our” starts two lines running"]  # the two “gate”s overlap by only half
+        line(600, "their gate was shut and the dog was barking at"),
+        line(588, "their gate as if it knew we were there.", full=False),
+    )) == ["“their” starts two lines running"]  # the two “gate”s overlap by only half
 
 
 def test_same_word_ending_two_lines_running():
     found = hits(page(
-        line(600, "we waited by the gate until it was late, and"),
-        line(588, "the dog was barking and running round and"),
+        line(600, "we waited by the gate until it was late, with"),
+        line(588, "the dog barking and running round with"),
         line(576, "round.", full=False),
     ))
-    assert "“and” ends two lines running" in found
+    assert "“with” ends two lines running" in found
 
 
-def test_the_starting_or_ending_lines_is_fine():
+def test_short_words_starting_or_ending_lines_are_fine():
+    """Under four letters: "the" at both ends here."""
     assert hits(page(
         line(600, "The gate was shut and a dog was barking at the"),
         line(588, "the man who had come up from a village by the"),
@@ -103,9 +111,13 @@ def test_the_starting_or_ending_lines_is_fine():
 def test_word_directly_above_the_same_word():
     upper = [Word("over", 40, 60, 600), Word("the", 100, 115, 600), Word("garden", 150, 180, 600),
              Word("wall", 320, 340, 600)]
-    lower = [Word("into", 40, 60, 588), Word("a", 100, 105, 588), Word("garden", 152, 182, 588),
+    lower = [Word("into", 40, 60, 588), Word("a", 100, 105, 588), Word("garden,", 150.4, 183, 588),
              Word("shed", 320, 340, 588)]
     assert hits(upper + lower) == ["“garden” directly above “garden”"]
+
+
+def test_a_point_out_of_line_is_not_directly_above():
+    assert hits(_stacked(150, 151)) == []
 
 
 def test_not_above_when_only_near():
@@ -157,11 +169,11 @@ def test_no_pdf_skips_the_stage(tmp_path):
 def test_a_stray_mark_at_the_page_edge_does_not_move_the_margin():
     stray = [Word(".", 0, 0.5, 300)]
     assert hits(page(
-        line(600, "our gate was shut and the dog was barking at"),
-        line(588, "our dog as if it knew we were there and so"),
+        line(600, "their gate was shut and the dog was barking at"),
+        line(588, "their dog as if it knew we were there and so"),
         line(576, "went home.", full=False),
         stray,
-    ))[0] == "“our” starts two lines running"
+    ))[0] == "“their” starts two lines running"
 
 
 def test_glued_lines_are_split_into_the_books_words():
@@ -205,24 +217,24 @@ def test_messages_keep_the_word_as_written():
     assert hits(page(
         line(600, "I knew the road was long and the dog"),
         line(588, "I thought, would be fine at home.", full=False),
-    )) == ["2 lone “I”s at line edges in this paragraph (lines 1, 2)", "“I” starts two lines running"]
+    )) == ["2 lone “I”s at line edges in this paragraph (lines 1, 2)"]
 
 
 def test_titles_are_not_compared():
     """A section or chapter title is not part of the running text."""
-    heading = line(588, "Our Road", full=False)
+    heading = line(588, "Their Road", full=False)
     pages = [page(
-        line(600, "our last words of the chapter before this one were", ),
-        line(594, "our end.", full=False),
+        line(600, "their last words of the chapter before this one were", ),
+        line(594, "their end.", full=False),
         heading,
-        line(576, "Our road ran on and the dog ran with it, and we ran"),
+        line(576, "Their road ran on and the dog ran with it, and we ran"),
         line(564, "home.", full=False),
     )]
     titles = {id(w) for w in pages[0] if w in heading}
-    assert "“Our” starts two lines running" not in [h.message for h in layout.find(pages, titles)]
+    assert "“Their” starts two lines running" not in [h.message for h in layout.find(pages, titles)]
     assert sorted(h.message for h in layout.find(pages, titles)) == [
         "one word on the last line of a paragraph: “home.”",
-        "“our” starts two lines running",
+        "“their” starts two lines running",
     ]
 
 
@@ -295,12 +307,12 @@ def test_words_that_do_not_overlap_are_not_a_stack():
 
 def test_a_stack_of_first_words_is_left_to_starts():
     found = hits(page(
-        line(600, "and we waited by the gate until the rain stopped"),
-        line(588, "and then we walked down to the river and back"),
-        line(576, "and so the day went on until it was dark"),
+        line(600, "then we waited by the gate until the rain stopped"),
+        line(588, "then we walked down to the river and back"),
+        line(576, "then the day went on until it was dark"),
     ))
     assert not any("lines running, one above another" in h for h in found)
-    assert "“and” starts two lines running" in found
+    assert "“then” starts two lines running" in found
 
 
 # ── headings at the foot of a page, part pages on the left ──
