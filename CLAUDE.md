@@ -280,6 +280,9 @@ its absence would publish it.
   2026): three lines of the same word with centres within 75% of a width
   (`STACK_SHIFT`, 26 on the test book); four or more at any overlap
   (`TALL_STACK_SHIFT`, own group, 4).
+- "the" starting or ending two lines running is not reported (asked for
+  27 December 2026, `EDGE_IGNORE`), nor three or more of it at an edge;
+  elsewhere in the line it still counts for stacks and "directly above".
 - Headings at the foot and part pages (asked for 25 November 2026): a
   title with fewer than `LINES_UNDER_TITLE` (3) lines below it when the
   text goes on overleaf; a `\part`'s page (grey in house style; the books
