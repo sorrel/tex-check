@@ -123,6 +123,28 @@ def test_grammar_exceptions():
     assert messages(grammar, "A unicorn, an hour, an LP, a one-off, etc. and so on.") == []
 
 
+@pytest.mark.parametrize("text", [
+    "The ladder leant against it's wall.", "The cat slept in it’s", "From it's window you see the sea.",
+    "It was on it's last legs.",
+])
+def test_its_after_a_preposition(text):
+    assert len(found := messages(grammar, text)) == 1
+    assert "should it be “its”" in found[0]
+
+
+def test_its_own_is_reported_once():
+    assert messages(grammar, "It stood on it's own.") == ["“it's own”: should it be “its own”?"]
+
+
+@pytest.mark.parametrize("text", [
+    "We stay in, for it's better to wait.", "When that's over it's time to go.",
+    "From now on it's easy.", "From then on it’s easy.", "Later on it's cold.",
+    "He began with It's all over now.", "It was in its place.", "She came in; it's late.",
+])
+def test_its_that_is_right(text):
+    assert messages(grammar, text) == []
+
+
 @pytest.mark.skipif(not shutil.which("aspell"), reason="aspell not installed")
 def test_spelling(tmp_path):
     words = tmp_path / "w.txt"

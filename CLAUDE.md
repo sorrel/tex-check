@@ -266,6 +266,15 @@ itself in a hint without quotes or `Self`.
   capitalised words mid-sentence ("Rolls"), and words that can be IN/RP/UH
   ("out", "down"). Remaining noise: tagger errors ("rain drops arrived").
 
+## "it's" for "its" (28 December 2026)
+
+- LanguageTool finds most, but fewer in verse and fragments. `grammar` also
+  reports a lower-case "it's" after a preposition. Not after "for" (because),
+  "over" and others that end a clause, or "now/then/later on". On eight
+  books: 3 found, all wrong, no false alarms.
+- Still missed: "the car, it's horn blaring" (no preposition). Guessing at
+  nouns would flag "it's love", "it's Christmas", and some correct lyrics.
+
 ## Publishing
 
 The repository is public. Nothing personal goes in it: no home paths,

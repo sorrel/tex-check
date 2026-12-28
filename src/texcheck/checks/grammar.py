@@ -2,7 +2,7 @@
 
 A small set of patterns for mistakes that are nearly always wrong and that a
 spelling checker cannot see, because every word is a real word: "a apple",
-"could of", "more then", "its a", "your welcome", a lower-case "i", a
+"could of", "more then", "its a", "in it's", "your welcome", a lower-case "i", a
 sentence that starts in lower case.
 
 These are heuristics: each finding is a prompt to look, not a verdict. A full
@@ -49,6 +49,12 @@ def lower_after_full_stop(m) -> str | None:
     return f"“{m.group(3)}” after a full stop: capital letter?"
 
 
+def its_after_preposition(m) -> str | None:
+    if m.group().split()[-1][0] == "I":
+        return None
+    return f"“{m.group()}”: should it be “its”?"
+
+
 RULES = [
     (re.compile(r"\b([Aa])\s+([aeiouAEIOU][\w'’-]*)"), a_before_vowel),
     (re.compile(r"\b([Aa]n)\s+([b-df-hj-np-tv-zB-DF-HJ-NP-TV-Z][\w'’-]*)"), an_before_consonant),
@@ -61,6 +67,13 @@ RULES = [
     (re.compile(r"\bits\s+(?:a|an|the|not|been|going|gone|got|so|too|very|never|always)\b"),
      lambda m: f"“{m.group()}”: should it be “it's”?"),
     (re.compile(r"\bit['’]s\s+own\b", re.IGNORECASE), lambda m: "“it's own”: should it be “its own”?"),
+    # LanguageTool misses many of these in verse. Left out: "for" (because) and
+    # words that often end a clause ("when that's over it's"). Lower case
+    # only: a title may follow ("with It's all over now").
+    (re.compile(r"(?<!\bnow )(?<!\bthen )(?<!\blater )"
+                r"\b(?:in|on|of|with|from|by|through|at|to|into|onto|under|against|"
+                r"towards?|beneath|beside|upon|within|without|between)"
+                r"\s+it['’]s\b(?!\s+own\b)", re.IGNORECASE), its_after_preposition),
     (re.compile(r"\byour\s+(?:a|an|the|welcome|going|not)\b", re.IGNORECASE),
      lambda m: f"“{m.group()}”: should it be “you're”?"),
     (re.compile(r"\b(her|your|their|our)['’]s\b", re.IGNORECASE),
