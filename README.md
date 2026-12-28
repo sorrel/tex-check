@@ -17,7 +17,7 @@ Repeated words  the same word twice in a row ───────────�
 | `near-repeats` | a longer word again a few words later |
 | `punctuation` | double spaces, `,,` `..` `.,`, a space before a comma, words run together, unbalanced brackets |
 | `spelling` | unknown words (aspell, British English), with suggestions and a reason |
-| `grammar` | common slips: *a apple*, *could of*, *more then*, *its a*, lower-case *i* |
+| `grammar` | common slips: *a apple*, *could of*, *more then*, *its a*, *in it's*, lower-case *i* |
 | `languagetool` | grammar, usage and style from [LanguageTool](https://languagetool.org), run on your Mac (*I didn't understood*, a noun *license*, *twenty year-old*); grouped so likely mistakes come before comma advice |
 | `tense` | a present-tense sentence alone in past-tense narration (*We walked to the river. The water **is** cold. Then we went home.*), dialogue aside; uses LanguageTool's tagger |
 | `layout` | the typeset PDF (macOS): characters the font lacks (printed as boxes), a heading with under three lines below it at the foot of a page, a part page on a left-hand page, a paragraph's last line (or last few, on a page of their own) alone at the top of a page or its first line alone at the foot, one-word last lines, two or more lone *I*s at line edges in one paragraph, and, for words of four letters or more, the same word starting or ending two lines running, sitting exactly above itself on the next line, or on three lines running (four or more shown on their own) |
