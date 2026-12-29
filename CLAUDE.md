@@ -289,7 +289,8 @@ its absence would publish it.
   tightened 27 December 2026, as there were too many to go through:
   - "directly above" means left edges within half a point (`ABOVE_POINTS`);
     it was centres within 10% of the word's width.
-  - Lone "I"s: two or more in one paragraph; no count per page.
+  - Lone "I"s: two or more on the same side of one paragraph (29 December
+    2026: one on each side is fine); no count per page.
   - Words of four letters or more only (`REPEAT_LETTERS`), for all of them:
     starting or ending two lines running, "directly above" and stacks.
   - Stacks (asked for 24 November 2026): three lines of the same word with
