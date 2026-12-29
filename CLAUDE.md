@@ -71,7 +71,10 @@ itself in a hint without quotes or `Self`.
   CRLF kept. A `fix` entry in the done log keeps 40 source characters
   either side; undo finds the fix by them (exactly once, else refuses)
   and re-checks. A fix whose finding comes back at the next check is
-  reported as lost (`status.lost`). Texifier 1.9.33 (tested): reloads a
+  reported as lost (`status.lost`). "Fix all" (29 December 2026) is for
+  double spaces only (`session._in_bulk`), as they never need judgement:
+  one save, one `fix-all` entry whose `places` one Undo puts back, all or
+  none. Texifier 1.9.33 (tested): reloads a
   changed file silently within 1 s if it has no unsaved edits, else asks
   "Version in editor / Version on disc"; its dirty state cannot be read.
 

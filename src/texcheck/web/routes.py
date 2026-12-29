@@ -64,6 +64,8 @@ class Router:
             return self._words(request)
         if method == "POST" and path == "/api/fix":
             return self._fix(request)
+        if method == "POST" and path == "/api/fix-all":
+            return self._fix_all(request)
         if method == "POST" and path == "/api/ok":
             return self._ok(request)
         if method == "GET" and path == "/api/done":
@@ -111,6 +113,20 @@ class Router:
         except ValueError as err:
             return Response.json({"error": str(err)}, status=400)
         return Response.json({"ok": True})
+
+    def _fix_all(self, request: Request) -> Response:
+        body = _body(request)
+        if body is None or type(body.get("version")) is not int:
+            return Response.json({"error": "expected {\"version\": n}"}, status=400)
+        try:
+            fixed = self.session.fix_all(body["version"])
+        except StaleId:
+            return Response.json({"error": _STALE}, status=409)
+        except Conflict as err:
+            return Response.json({"error": str(err)}, status=412)
+        except ValueError as err:
+            return Response.json({"error": str(err)}, status=400)
+        return Response.json({"fixed": fixed})
 
     def _ok(self, request: Request) -> Response:
         body = _body(request)

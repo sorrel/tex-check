@@ -10,9 +10,10 @@ from typing import ClassVar
 import pytest
 
 from texcheck import donelog, fixes, wordlists
+from texcheck.checks import punctuation
 from texcheck.findings import Finding
 from texcheck.run import Options
-from texcheck.web.session import Session
+from texcheck.web.session import Session, StaleId
 
 
 class Clock:
@@ -232,3 +233,105 @@ def test_a_failed_log_write_takes_the_fix_back(tmp_path, monkeypatch):
         session.fix(use["id"], 0)
     assert body(session) == "A top up."
     assert use_of(session, "top up")["id"] == use["id"]
+
+
+# ── fix all double spaces ───────────────────────────────────────────────────
+
+SPACED = "One  two   three, top up.  Four  five."
+
+
+def make_spaced(tmp_path, monkeypatch, text: str = SPACED) -> Session:
+    monkeypatch.setattr(wordlists, "personal_file", lambda: tmp_path / "personal.txt")
+    tex = tmp_path / "doc.tex"
+    tex.write_text(f"\\begin{{document}}\n{text}\n\\end{{document}}\n")
+    return Session(tex, [Phrases, punctuation], Options(), gazetteer=None, clock=Clock(),
+                   opener=lambda *a, **k: None)
+
+
+def test_one_double_space_can_be_fixed(tmp_path, monkeypatch):
+    session = make_spaced(tmp_path, monkeypatch, "One  two.")
+    [(item, use)] = uses(session)
+    assert (item["bulk"], use["fixable"]) == (True, True)
+    session.fix(use["id"], 0)
+    assert body(session) == "One two."
+
+
+def test_fix_all_and_one_undo(tmp_path, monkeypatch):
+    session = make_spaced(tmp_path, monkeypatch)
+    fixed = session.fix_all(session.version)
+    assert len(fixed) == 4
+    assert body(session) == "One two three, top up. Four five."
+    assert [use["hit"] for _, use in uses(session)] == ["top up"]
+    [done] = session.done()
+    assert (done["action"], done["places"], done["lines"]) == ("fix-all", 4, [2])
+    session.undo(done["id"])
+    assert body(session) == SPACED
+    assert session.done()[0]["undone"] is True
+    assert len(uses(session)) == 5
+
+
+def test_fix_all_mixes_with_single_fixes(tmp_path, monkeypatch):
+    session = make_spaced(tmp_path, monkeypatch)
+    phrase = use_of(session, "top up")
+    session.fix(next(use for item, use in uses(session) if item["bulk"])["id"], 0)
+    session.fix_all(session.version)
+    session.fix(phrase["id"], 0)
+    assert body(session) == "One two three, top-up. Four five."
+
+
+def test_fix_all_leaves_ok_marks(tmp_path, monkeypatch):
+    session = make_spaced(tmp_path, monkeypatch)
+    session.ok(next(use for item, use in uses(session) if item["bulk"])["id"])
+    session.fix_all(session.version)
+    assert body(session) == "One  two three, top up. Four five."
+
+
+def test_fix_all_leaves_markup_and_indentation(tmp_path, monkeypatch):
+    text = "One  two.  % a  comment\n    Indented  line, a~ tie."
+    session = make_spaced(tmp_path, monkeypatch, text)
+    session.fix_all(session.version)
+    assert "% a  comment\n    Indented line, a~ tie." in session.path.read_text()
+
+
+def test_fix_all_refused_when_stale_or_changed(tmp_path, monkeypatch):
+    session = make_spaced(tmp_path, monkeypatch)
+    with pytest.raises(StaleId):
+        session.fix_all(session.version - 1)
+    saved = session.path.read_text().replace("Four", "Fore")
+    session.path.write_text(saved)
+    with pytest.raises(fixes.Conflict):
+        session.fix_all(session.version)
+    assert session.path.read_text() == saved
+
+
+def test_undo_fix_all_is_all_or_none(tmp_path, monkeypatch):
+    session = make_spaced(tmp_path, monkeypatch)
+    session.fix_all(session.version)
+    edited = session.path.read_text().replace("Four five", "Nothing left")
+    session.path.write_text(edited)
+    with pytest.raises(ValueError, match="of the 4 places"):
+        session.undo(session.done()[0]["id"])
+    assert session.path.read_text() == edited
+
+
+def test_undo_fix_all_after_edits_elsewhere(tmp_path, monkeypatch):
+    session = make_spaced(tmp_path, monkeypatch)
+    session.fix_all(session.version)
+    session.path.write_text("% a new first line\n" + session.path.read_text())
+    session.undo(session.done()[0]["id"])
+    assert SPACED in session.path.read_text()
+
+
+def test_lost_fix_all_is_reported(tmp_path, monkeypatch):
+    session = make_spaced(tmp_path, monkeypatch)
+    before = session.path.read_text()
+    session.fix_all(session.version)
+    session.path.write_text(before)  # Version in editor
+    session.recheck()
+    assert session.status()["lost"] == [2]
+
+
+def test_fix_all_with_nothing_to_fix(tmp_path, monkeypatch):
+    session = make_spaced(tmp_path, monkeypatch, "One two.")
+    with pytest.raises(ValueError):
+        session.fix_all(session.version)

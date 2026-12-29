@@ -109,6 +109,7 @@ Where a finding has a suggestion and the text is plain (no commands),
 **Fix** writes it into the `.tex` (one button per suggestion when there
 are several). Texifier reloads the file by itself; if it has unsaved
 edits it asks which version to keep, and the page says if a fix was lost.
+**Fix all double spaces** does every one listed at once, with a single Undo.
 Keys: `j`/`k` move, `o` open, `f` fix, `x` OK, `b` add for this book, `e` add
 everywhere.
 

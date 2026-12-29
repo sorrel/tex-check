@@ -18,6 +18,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .. import donelog, fixes, wordlists
+from ..checks import punctuation
 from ..differences import describe, marked
 from ..groups import Group, Item, group_findings
 from ..opener import open_at
@@ -66,9 +67,9 @@ class Session:
         #: checked text's offsets; change in length), to move later uses.
         self._shifts: list[tuple[int, int]] = []
         #: Fixes this session, until undone or found lost: entry id ->
-        #: (fingerprint, line). Watched at every check, since Texifier may
+        #: [(fingerprint, line), ...]. Watched at every check, since Texifier may
         #: save its own version long after the fix.
-        self._pending: dict[str, tuple[donelog.Fingerprint, int]] = {}
+        self._pending: dict[str, list[tuple[donelog.Fingerprint, int]]] = {}
         #: Fixes and undone fixes written, to tell a check that one ran meanwhile.
         self._fixes = 0
         #: Lines of fixes the last check found undone (Texifier kept its own).
@@ -131,10 +132,10 @@ class Session:
                      for group in groups for item in group.items for use in item.uses}
         with self._lock:
             if fixes_before is not None:
-                lost = {key: line for key, (fp, line) in (pending or {}).items()
-                        if fp in found and key in self._pending}
-                self.lost = sorted(lost.values())
-                for key in lost:  # reported once
+                lost = [(key, line) for key, places in (pending or {}).items()
+                        for fp, line in places if fp in found and key in self._pending]
+                self.lost = sorted({line for _, line in lost})
+                for key in {key for key, _ in lost}:  # reported once
                     del self._pending[key]
                 # A fix made while this check ran is not in what it read.
                 current = fixes_before == self._fixes
@@ -205,6 +206,7 @@ class Session:
         return {
             "id": self._item_ids[id(item)], "word": item.word, "message": item.message,
             "note": item.note, "reason": item.reason, "addable": item.addable,
+            "bulk": _in_bulk(item),
             "suggestions": [_suggestion(item.word, s) for s in item.suggestions]
             if item.word else item.suggestions,
             "uses": [self._use_payload(use) for use in item.uses],
@@ -312,32 +314,65 @@ class Session:
                 raise ValueError("no such suggestion")
             if not fixes.fixable(use.text):
                 raise ValueError("not plain text here: fix it in Texifier")
-            text, encoding, newline = fixes.read(self.path)
-            if self._expected is None or text != self._expected:
-                raise fixes.Conflict("file changed since the check; re-check first")
-            new = item.suggestions[choice]
-            start = use.start + sum(delta for end, delta in self._shifts if end <= use.start)
-            fixed = fixes.replace_at(text, start, use.text, new)
-            fixes.write(self.path, fixed, encoding, newline)
-            before, after = fixes.around(fixed, start, start + len(new))
-            context = context_of(self._run.source, use)
-            try:
-                entry = donelog.record(
-                    self.log, action="fix", stage=item.stage, word=item.word,
-                    message=item.message, text=use.text, context=context, line=use.line,
-                    replacement=new, before=before, after=after, start=start,
-                )
-            except Exception:  # unlogged means not undoable: take it back
-                fixes.write(self.path, text, encoding, newline)
-                self.watcher.rebaseline(self.path)
-                raise
-            self._expected = fixed
-            self._shifts.append((use.end, len(new) - len(use.text)))
-            self._fixes += 1
-            self._pending[entry.id] = ((item.stage, use.text, context), use.line)
-            self._drop(item, use)
+            self._write([(item, use, item.suggestions[choice])])
+
+    def fix_all(self, version: int) -> list[str]:
+        """Put one space for every double space listed, in one save and one
+        log entry. Returns the ids of the uses fixed.
+
+        `version` is the check the page was drawn from. Refused as `fix` is.
+        """
+        with self._lock:
+            if version != self.version:
+                raise StaleId(str(version))
+            changes = [(item, use, item.suggestions[0])
+                       for group in self._groups for item in group.items if _in_bulk(item)
+                       for use in item.uses if fixes.fixable(use.text)]
+            if not changes:
+                raise ValueError("no double spaces to fix")
+            self._write(changes, bulk=True)
+            return [self._use_ids[id(use)] for _, use, _ in changes]
+
+    def _write(self, changes: list[tuple[Item, Located, str]], bulk: bool = False) -> None:
+        """Make each (item, use, new text) change in the .tex and log it: all
+        of them or none (the lock held). `bulk` logs them as one entry."""
+        text, encoding, newline = fixes.read(self.path)
+        if self._expected is None or text != self._expected:
+            raise fixes.Conflict("file changed since the check; re-check first")
+        changes = sorted(changes, key=lambda change: change[1].start)
+        starts = [use.start + sum(delta for end, delta in self._shifts if end <= use.start)
+                  for _, use, _ in changes]
+        fixed = text
+        for (_, use, new), start in reversed(list(zip(changes, starts, strict=True))):
+            fixed = fixes.replace_at(fixed, start, use.text, new)
+        places, moved = [], 0  # where each change is in the fixed text
+        for (_, use, new), start in zip(changes, starts, strict=True):
+            at = start + moved
+            before, after = fixes.around(fixed, at, at + len(new))
+            places.append({"text": use.text, "before": before, "after": after,
+                           "start": at, "line": use.line})
+            moved += len(new) - len(use.text)
+        contexts = [context_of(self._run.source, use) for _, use, _ in changes]
+        item, _, new = changes[0]
+        details = ({"action": "fix-all", "line": places[0]["line"], "places": places} if bulk
+                   else {"action": "fix", "context": contexts[0], **places[0]})
+        fixes.write(self.path, fixed, encoding, newline)
+        try:
+            entry = donelog.record(self.log, stage=item.stage, word=item.word,
+                                   message=item.message, replacement=new, **details)
+        except Exception:  # unlogged means not undoable: take it back
+            fixes.write(self.path, text, encoding, newline)
             self.watcher.rebaseline(self.path)
-            self.watcher.debouncer.touch()
+            raise
+        self._expected = fixed
+        self._shifts += [(use.end, len(new) - len(use.text)) for _, use, new in changes]
+        self._fixes += 1
+        self._pending[entry.id] = [((item.stage, use.text, context), use.line)
+                                   for (item, use, _), context in zip(changes, contexts, strict=True)]
+        for item, use, _ in changes:
+            self._drop(item, use)
+        self.watcher.rebaseline(self.path)
+        self.watcher.debouncer.touch()
 
     def done(self) -> list[dict]:
         """Every action, newest first, with whether it has been undone."""
@@ -346,7 +381,8 @@ class Session:
         return [
             {"id": e.id, "at": e.at, "action": e.action, "word": e.word,
              "message": e.message, "text": e.text, "replacement": e.replacement,
-             "line": e.line, "undone": e.id in gone}
+             "line": e.line, "lines": sorted({p["line"] for p in e.places}),
+             "places": len(e.places), "undone": e.id in gone}
             for e in reversed(entries) if e.action != "undo"
         ]
 
@@ -364,7 +400,7 @@ class Session:
             raise KeyError(entry_id)
         if entry.id in donelog.undone(entries):
             return
-        if entry.action == "fix":
+        if entry.action in ("fix", "fix-all"):
             self._undo_fix(entry)
             return
         donelog.record(self.log, action="undo", target=entry.id)
@@ -382,19 +418,37 @@ class Session:
     def _undo_fix(self, entry: donelog.Entry) -> None:
         with self._lock:
             text, encoding, newline = fixes.read(self.path)
-            at = entry.start if text[max(0, entry.start - len(entry.before)):].startswith(
-                entry.before + entry.replacement + entry.after) and entry.start >= 0 else None
-            if at is None:
-                at = fixes.locate_fix(text, entry.before, entry.replacement, entry.after)
-            if at is None:
-                raise ValueError(f"cannot find “{entry.replacement}” as fixed; changed nothing")
-            fixes.write(self.path, fixes.replace_at(text, at, entry.replacement, entry.text),
-                        encoding, newline)
+            places = entry.places or [{"text": entry.text, "before": entry.before,
+                                       "after": entry.after, "start": entry.start}]
+            found = {at: place["text"] for place in places
+                     if (at := _place_now(text, place, entry.replacement)) is not None}
+            if missing := len(places) - len(found):
+                what = (f"{missing} of the {len(places)} places" if entry.places
+                        else f"“{entry.replacement}”" if entry.replacement.strip() else "the place")
+                raise ValueError(f"cannot find {what} as fixed; changed nothing")
+            for at in sorted(found, reverse=True):
+                text = fixes.replace_at(text, at, entry.replacement, found[at])
+            fixes.write(self.path, text, encoding, newline)
             self._fixes += 1
             self._pending.pop(entry.id, None)
             donelog.record(self.log, action="undo", target=entry.id)
             self.watcher.rebaseline(self.path)
         self.recheck()
+
+
+def _in_bulk(item: Item) -> bool:
+    """Whether "Fix all" covers this: double spaces only, as the fix never
+    needs judgement and prints the same."""
+    return item.stage == punctuation.NAME and item.message == punctuation.DOUBLE
+
+
+def _place_now(text: str, place: dict, replacement: str) -> int | None:
+    """Where a fix is now: where it was made, or else found by its context."""
+    start, before = place["start"], place["before"]
+    whole = before + replacement + place["after"]
+    if start >= 0 and text[max(0, start - len(before)):].startswith(whole):
+        return start
+    return fixes.locate_fix(text, before, replacement, place["after"])
 
 
 def _suggestion(word: str, suggestion: str) -> dict:
