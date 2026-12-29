@@ -157,8 +157,12 @@ class _Printer:
     def _finding(self, item: Item) -> None:
         s = self.style
         note = f"  {s.yellow('(' + item.note + ')')}" if item.note else ""
-        shown = [x for x in item.suggestions if x != " "]  # one space for two: nothing to see
-        fixes = f"  {s.cyan('→')} " + s.dim(", ").join(map(s.green, shown)) if shown else ""
+        # A change of spaces, or a deletion, has nothing to see.
+        shown = [x for x in item.uses[0].finding.shown_suggestions
+                 if x.strip() and x.strip() != item.uses[0].text]
+        # Bare marks in a comma list cannot be read: "," or ";".
+        between = ", " if all(any(map(str.isalnum, x)) for x in shown) else " or "
+        fixes = f"  {s.cyan('→')} " + s.dim(between).join(map(s.green, shown)) if shown else ""
         count = f"  {s.dim(f'×{len(item.uses)}')}" if len(item.uses) > 1 else ""
         print(f"  {self._where(item)}  {item.message}{count}{note}{fixes}")
         self._context(item)
@@ -288,7 +292,7 @@ def _json_record(run: Run, group: Group, item: Item, loc: Located) -> dict:
         "line": loc.line, "column": loc.col,
         "end_line": loc.end_line, "end_column": loc.end_col,
         "message": f.message, "note": item.note or f.note,
-        "suggestions": f.suggestions, "text": loc.text,
+        "suggestions": f.shown_suggestions, "text": loc.text,
     }
 
 

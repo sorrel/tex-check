@@ -74,7 +74,9 @@ itself in a hint without quotes or `Self`.
   reported as lost (`status.lost`). "Fix all" (29 December 2026) is for
   double spaces only (`session._in_bulk`), as they never need judgement:
   one save, one `fix-all` entry whose `places` one Undo puts back, all or
-  none. Texifier 1.9.33 (tested): reloads a
+  none. The other punctuation findings have fixes too (29 December 2026), none of
+  them in "Fix all". One that goes in away from the mark (closing a
+  bracket) is a `Finding.inserts` place. Texifier 1.9.33 (tested): reloads a
   changed file silently within 1 s if it has no unsaved edits, else asks
   "Version in editor / Version on disc"; its dirty state cannot be read.
 
