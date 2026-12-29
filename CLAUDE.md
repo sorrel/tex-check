@@ -76,7 +76,10 @@ itself in a hint without quotes or `Self`.
   one save, one `fix-all` entry whose `places` one Undo puts back, all or
   none. The other punctuation findings have fixes too (29 December 2026), none of
   them in "Fix all". One that goes in away from the mark (closing a
-  bracket) is a `Finding.inserts` place. Texifier 1.9.33 (tested): reloads a
+  bracket) is a `Finding.inserts` place. Grammar findings have fixes too
+  (same day): `Finding.replaces` is the one wrong word, so a line break or
+  command elsewhere in the finding does not block it. "an" before a
+  consonant offers "a" and "and", as it is as often a slip for "and". Texifier 1.9.33 (tested): reloads a
   changed file silently within 1 s if it has no unsaved edits, else asks
   "Version in editor / Version on disc"; its dirty state cannot be read.
 

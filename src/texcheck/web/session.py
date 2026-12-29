@@ -221,7 +221,7 @@ class Session:
         return {
             "id": self._use_ids[id(use)], "line": use.line, "col": use.col,
             "fixable": bool(self._use_item[self._use_ids[id(use)]].suggestions)
-            and fixes.fixable(use.text),
+            and fixes.fixable(use.fix_text),
             "before": before, "hit": hit, "after": after,
             # What to call each suggestion that goes in elsewhere ("left)").
             "labels": labels + [None] * (count - len(labels)),
@@ -316,7 +316,7 @@ class Session:
                 raise StaleId(use_id)
             if not 0 <= choice < len(item.suggestions):
                 raise ValueError("no such suggestion")
-            if not fixes.fixable(use.text):
+            if not fixes.fixable(use.fix_text):
                 raise ValueError("not plain text here: fix it in Texifier")
             at = use.inserts[choice] if choice < len(use.inserts) else None
             self._write([(item, use, item.suggestions[choice])], insert_at=at)
@@ -332,7 +332,7 @@ class Session:
                 raise StaleId(str(version))
             changes = [(item, use, item.suggestions[0])
                        for group in self._groups for item in group.items if _in_bulk(item)
-                       for use in item.uses if fixes.fixable(use.text)]
+                       for use in item.uses if fixes.fixable(use.fix_text)]
             if not changes:
                 raise ValueError("no double spaces to fix")
             self._write(changes, bulk=True)
@@ -346,9 +346,9 @@ class Session:
         text, encoding, newline = fixes.read(self.path)
         if self._expected is None or text != self._expected:
             raise fixes.Conflict("file changed since the check; re-check first")
-        changes = sorted(changes, key=lambda change: change[1].start)
+        changes = sorted(changes, key=lambda change: change[1].fix_start)
         # (start, end, text) of what each change replaces, as checked.
-        spans = ([(use.start, use.end, use.text) for _, use, _ in changes]
+        spans = ([(use.fix_start, use.fix_end, use.fix_text) for _, use, _ in changes]
                  if insert_at is None else [(insert_at, insert_at, "")])
         starts = [at + sum(delta for end, delta in self._shifts if end <= at) for at, _, _ in spans]
         fixed = text
