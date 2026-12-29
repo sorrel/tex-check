@@ -338,3 +338,16 @@ def test_an_accented_letter_points_at_its_letter():
 
 def test_an_accent_on_nothing_drops_away():
     assert extract(body(r"a\'{} b")).text.strip() == "a b"
+
+
+# ── punctuation: suggestions ────────────────────────────────────────────────
+
+
+def test_two_spaces_before_a_mark_are_one_finding():
+    assert messages(punctuation, "One  , two") == ["space before punctuation"]
+
+
+def test_no_space_is_suggested_before_a_footnote():
+    prose = extract(body(r"We walked home.\footnote{Slowly.}Then it rained."))
+    [found] = [f for f in punctuation.run(prose, Settings()) if f.message == "no space after sentence end"]
+    assert found.suggestions == []

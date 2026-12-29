@@ -234,9 +234,15 @@ function drawItem(item, firstIndex) {
     head.append(el("span", { class: "message" }, item.message));
     if (item.uses.length > 1) head.append(el("span", { class: "times" }, `×${item.uses.length}`));
     if (item.note) head.append(el("span", { class: "note" }, item.note));
-    if (item.suggestions.some((text) => text !== " ")) {
-      head.append(el("span", { class: "fixes" }, "→ ", ...item.suggestions.flatMap((text, i) =>
-        [i ? ", " : "", el("span", { class: "suggestion" }, text)])));
+    // A change of spaces, or a deletion, has nothing to see: its button says it.
+    const [use] = item.uses;
+    const shown = item.suggestions.map((text, i) => use.labels[i] || text)
+      .filter((text) => text.trim() && text.trim() !== use.hit);
+    if (shown.length) {
+      // Bare marks in a comma list cannot be read: "," or ";".
+      const between = shown.every((text) => /[\p{L}\p{N}]/u.test(text)) ? ", " : " or ";
+      head.append(el("span", { class: "fixes" }, "→ ", ...shown.flatMap((text, i) =>
+        [i ? between : "", el("span", { class: "suggestion" }, text)])));
     }
   }
 
@@ -279,12 +285,13 @@ function fixButtons(item, use) {
   if (!use.fixable) return [];
   const texts = suggestionTexts(item);
   // An empty suggestion deletes the text: say so, never a blank button.
-  const title = (text) => (text === " " ? "change to one space in the .tex" : text ? `change to “${text}” in the .tex` : `delete “${use.hit}” in the .tex`);
+  // Deleting only a stray space is plainly the fix.
+  const title = (text, label) => (label ? `make it “${label}” in the .tex` : text === " " ? "change to one space in the .tex" : text ? `change to “${text}” in the .tex` : `delete “${use.hit}” in the .tex`);
   if (texts.length === 1) {
-    return [button(texts[0] ? "Fix" : "Delete", () => fixUse(use, 0), title(texts[0]))];
+    return [button(texts[0] || /^[␣⇥]+$/.test(use.hit) ? "Fix" : "Delete", () => fixUse(use, 0), title(texts[0]))];
   }
   return texts.slice(0, MAX_FIXES).map((text, i) =>
-    button(text ? `→ ${text}` : "Delete", () => fixUse(use, i), title(text)));
+    button(text ? `→ ${use.labels[i] || text}` : "Delete", () => fixUse(use, i), title(text, use.labels[i])));
 }
 
 function drawUse(item, use, index) {
@@ -323,7 +330,8 @@ async function drawDone() {
   }
   for (const entry of reply.done) {
     const what = entry.action === "fix-all" ? `${entry.places} × ${entry.message}`
-      : entry.action === "fix" && entry.text.trim() ? `${entry.text} → ${entry.replacement}`
+      : entry.action === "fix" && entry.text.trim() && entry.text.trim() !== entry.replacement.trim()
+        ? `${entry.text} → ${entry.replacement || "deleted"}`
       : entry.word || entry.message || entry.text;
     const lines = entry.lines.length > 1
       ? `lines ${entry.lines.slice(0, 8).join(", ")}${entry.lines.length > 8 ? ", …" : ""}` : `line ${entry.line}`;

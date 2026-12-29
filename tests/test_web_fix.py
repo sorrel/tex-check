@@ -335,3 +335,74 @@ def test_fix_all_with_nothing_to_fix(tmp_path, monkeypatch):
     session = make_spaced(tmp_path, monkeypatch, "One two.")
     with pytest.raises(ValueError):
         session.fix_all(session.version)
+
+
+# ── fixes for the other punctuation findings ────────────────────────────────
+
+def fixes_for(session):
+    """What each suggestion would make of the body, in order."""
+    source = session.path.read_text()
+    made = []
+    for item, use in uses(session):
+        for choice in range(len(item["suggestions"])):
+            session.fix(use["id"], choice)
+            made.append(body(session))
+            session.undo(session.done()[0]["id"])
+            assert session.path.read_text() == source
+            use = next(u for i, u in uses(session) if i["message"] == item["message"])
+    return made
+
+
+@pytest.mark.parametrize(("text", "fixed"), [
+    ("We walked home.Then it rained.", ["We walked home. Then it rained."]),
+    ("One,two of them.", ["One, two of them."]),
+    ("It helps the most .", ["It helps the most."]),
+    ("One,, two.", ["One, two."]),
+    ("I left.. Then", ["I left. Then", "I left... Then"]),
+    ("I left..... Then", ["I left... Then"]),
+    ("What?. Then", ["What? Then"]),
+    ("One,; two.", ["One, two.", "One; two."]),
+    ("I left., then", ["I left. then", "I left, then"]),
+    ("Back toThe house.", ["Back to The house."]),
+    ("One ( two) three.", ["One (two) three."]),
+    ("One (two ) three.", ["One (two) three."]),
+    ("One two) three.", ["One two three."]),
+])
+def test_punctuation_fixes(tmp_path, monkeypatch, text, fixed):
+    assert fixes_for(make_spaced(tmp_path, monkeypatch, text)) == fixed
+
+
+def test_unclosed_bracket_can_be_closed_or_deleted(tmp_path, monkeypatch):
+    session = make_spaced(tmp_path, monkeypatch, "Past streets (with it on my left, I made it there. Then on.")
+    [(_, use)] = uses(session)
+    assert use["labels"] == ["left)", "there)", None]
+    assert fixes_for(session) == [
+        "Past streets (with it on my left), I made it there. Then on.",
+        "Past streets (with it on my left, I made it there). Then on.",
+        "Past streets with it on my left, I made it there. Then on.",
+    ]
+
+
+@pytest.mark.parametrize("text", [
+    "Past (the pub (it was shut), and on",    # another bracket comes first
+    r"Past (the \textbf{pub}, and on",        # markup beside the mark
+    "Past (the pub etc. and on",              # an abbreviation's stop
+    "Past (the pub at 3.30 and on",           # a mark inside a number
+])
+def test_unclosed_bracket_with_no_clear_end_is_only_deleted(tmp_path, monkeypatch, text):
+    session = make_spaced(tmp_path, monkeypatch, text)
+    use = next(u for i, u in uses(session) if i["message"] == "unclosed “(”")
+    assert use["labels"] == [None]
+
+
+def test_fixes_between_a_bracket_and_its_close_stay_in_place(tmp_path, monkeypatch):
+    session = make_spaced(tmp_path, monkeypatch, "Past (the top up we saw, on.Then  home.")
+    by_message = {item["message"]: use for item, use in uses(session)}
+    session.fix(by_message["unclosed “(”"]["id"], 0)
+    session.fix(use_of(session, "top up")["id"], 0)
+    session.fix(by_message["no space after sentence end"]["id"], 0)
+    session.fix(by_message["double space"]["id"], 0)
+    assert body(session) == "Past (the top-up we saw), on. Then home."
+    for entry in session.done():
+        session.undo(entry["id"])
+    assert body(session) == "Past (the top up we saw, on.Then  home."

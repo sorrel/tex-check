@@ -214,6 +214,8 @@ class Session:
 
     def _use_payload(self, use: Located) -> dict:
         # The browser wraps, so the reach alone limits it, not a width.
+        labels = [label for _, label in use.finding.inserts]
+        count = len(self._use_item[self._use_ids[id(use)]].suggestions)
         cut_left, before, hit, after, cut_right = snippet_parts(self._run.source, use, WRAPS,
                                                                 printed=self._run.printed)
         return {
@@ -221,6 +223,8 @@ class Session:
             "fixable": bool(self._use_item[self._use_ids[id(use)]].suggestions)
             and fixes.fixable(use.text),
             "before": before, "hit": hit, "after": after,
+            # What to call each suggestion that goes in elsewhere ("left)").
+            "labels": labels + [None] * (count - len(labels)),
             "cut_left": cut_left, "cut_right": cut_right,
         }
 
@@ -314,7 +318,8 @@ class Session:
                 raise ValueError("no such suggestion")
             if not fixes.fixable(use.text):
                 raise ValueError("not plain text here: fix it in Texifier")
-            self._write([(item, use, item.suggestions[choice])])
+            at = use.inserts[choice] if choice < len(use.inserts) else None
+            self._write([(item, use, item.suggestions[choice])], insert_at=at)
 
     def fix_all(self, version: int) -> list[str]:
         """Put one space for every double space listed, in one save and one
@@ -333,25 +338,29 @@ class Session:
             self._write(changes, bulk=True)
             return [self._use_ids[id(use)] for _, use, _ in changes]
 
-    def _write(self, changes: list[tuple[Item, Located, str]], bulk: bool = False) -> None:
+    def _write(self, changes: list[tuple[Item, Located, str]], bulk: bool = False,
+               insert_at: int | None = None) -> None:
         """Make each (item, use, new text) change in the .tex and log it: all
-        of them or none (the lock held). `bulk` logs them as one entry."""
+        of them or none (the lock held). `bulk` logs them as one entry. With
+        `insert_at`, the one change goes in there and replaces nothing."""
         text, encoding, newline = fixes.read(self.path)
         if self._expected is None or text != self._expected:
             raise fixes.Conflict("file changed since the check; re-check first")
         changes = sorted(changes, key=lambda change: change[1].start)
-        starts = [use.start + sum(delta for end, delta in self._shifts if end <= use.start)
-                  for _, use, _ in changes]
+        # (start, end, text) of what each change replaces, as checked.
+        spans = ([(use.start, use.end, use.text) for _, use, _ in changes]
+                 if insert_at is None else [(insert_at, insert_at, "")])
+        starts = [at + sum(delta for end, delta in self._shifts if end <= at) for at, _, _ in spans]
         fixed = text
-        for (_, use, new), start in reversed(list(zip(changes, starts, strict=True))):
-            fixed = fixes.replace_at(fixed, start, use.text, new)
+        for (_, _, new), (_, _, old), start in reversed(list(zip(changes, spans, starts, strict=True))):
+            fixed = fixes.replace_at(fixed, start, old, new)
         places, moved = [], 0  # where each change is in the fixed text
-        for (_, use, new), start in zip(changes, starts, strict=True):
+        for (_, use, new), (_, _, old), start in zip(changes, spans, starts, strict=True):
             at = start + moved
             before, after = fixes.around(fixed, at, at + len(new))
-            places.append({"text": use.text, "before": before, "after": after,
+            places.append({"text": old, "before": before, "after": after,
                            "start": at, "line": use.line})
-            moved += len(new) - len(use.text)
+            moved += len(new) - len(old)
         contexts = [context_of(self._run.source, use) for _, use, _ in changes]
         item, _, new = changes[0]
         details = ({"action": "fix-all", "line": places[0]["line"], "places": places} if bulk
@@ -365,7 +374,8 @@ class Session:
             self.watcher.rebaseline(self.path)
             raise
         self._expected = fixed
-        self._shifts += [(use.end, len(new) - len(use.text)) for _, use, new in changes]
+        self._shifts += [(end, len(new) - len(old))
+                         for (_, _, new), (_, end, old) in zip(changes, spans, strict=True)]
         self._fixes += 1
         self._pending[entry.id] = [((item.stage, use.text, context), use.line)
                                    for (item, use, _), context in zip(changes, contexts, strict=True)]

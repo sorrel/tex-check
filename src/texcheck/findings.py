@@ -19,6 +19,15 @@ class Finding:
     note: str = ""
     suggestions: list[str] = field(default_factory=list)
     group: str = ""
+    #: (prose offset, label) for each of the first suggestions that goes in
+    #: elsewhere, replacing nothing: a missing bracket. The rest replace the span.
+    inserts: list[tuple[int, str]] = field(default_factory=list)
+
+    @property
+    def shown_suggestions(self) -> list[str]:
+        """The suggestions as read: an insert's label ("left)") says where it goes."""
+        labels = [label for _, label in self.inserts]
+        return labels + self.suggestions[len(labels):]
 
 
 class Skipped(RuntimeError):

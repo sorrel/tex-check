@@ -107,7 +107,8 @@ Every use of a word is a row with **Open in Texifier** and **OK** (fine
 here). A word's header has **Add for this book** and **Add everywhere**.
 Where a finding has a suggestion and the text is plain (no commands),
 **Fix** writes it into the `.tex` (one button per suggestion when there
-are several). Texifier reloads the file by itself; if it has unsaved
+are several). An unclosed bracket can be closed before the next mark or at
+the end of the sentence, or deleted. Texifier reloads the file by itself; if it has unsaved
 edits it asks which version to keep, and the page says if a fix was lost.
 **Fix all double spaces** does every one listed at once, with a single Undo.
 Keys: `j`/`k` move, `o` open, `f` fix, `x` OK, `b` add for this book, `e` add

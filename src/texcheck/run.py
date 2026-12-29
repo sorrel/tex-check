@@ -41,6 +41,8 @@ class Located:
         self.line, self.col = source.line_col(self.start)
         self.end_line, self.end_col = source.line_col(self.end)
         self.text = source.text[self.start : self.end]
+        #: Source offsets of the suggestions that go in elsewhere.
+        self.inserts = [prose.offsets[at] for at, _ in finding.inserts]
 
     def where(self, path: str) -> str:
         return f"{path}:{self.line}:{self.col}"
