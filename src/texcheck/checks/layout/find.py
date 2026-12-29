@@ -13,8 +13,9 @@ from itertools import pairwise
 from ...pdfwords import Line, Word
 from .words import body, key, shown
 
-#: Lone "I"s at line edges in one paragraph that are too many. Ones in
-#: separate paragraphs are fine, however many (asked for 27 December 2026).
+#: Lone "I"s down the same side of one paragraph that are too many. Ones in
+#: separate paragraphs are fine, however many (asked for 27 December 2026),
+#: and so is one on each side (29 December 2026).
 PARAGRAPH_I = 2
 #: How far short of the right margin, in points, a line must end to close a paragraph.
 SHORT_OF_MARGIN = 15.0
@@ -348,37 +349,35 @@ def _runts(page: _Page, carried_full: bool) -> list[Hit]:
 # ── lone "I"s at the edges ──
 
 def _lone_is(page: _Page) -> list[Hit]:
-    """Lone "I"s at line edges, PARAGRAPH_I or more in one paragraph. A
-    paragraph that goes on overleaf counts as far as the page's text runs."""
+    """Lone "I"s down one side of a paragraph, PARAGRAPH_I or more; the two
+    sides are counted apart. A paragraph that goes on overleaf counts as far
+    as the page's text runs."""
     hits = []
-    in_paragraph: list[int] = []   # line numbers, once per lone I
+    left: list[int] = []    # line numbers with a lone I at that edge
+    right: list[int] = []
     for index, ln in enumerate(page.lines):
         if page.title[index]:
-            in_paragraph = []  # a title ends the paragraph before it
+            left, right = [], []  # a title ends the paragraph before it
             continue
-        in_paragraph += [index + 1] * _edge_is(ln, page.left, page.right)
+        if key(ln[0]) == "i" and ln[0].x0 <= page.left + EDGE:
+            left.append(index + 1)
+        if len(ln) > 1 and key(ln[-1]) == "i" and ln[-1].x1 >= page.right - EDGE:
+            right.append(index + 1)
         if page.full[index] and index + 1 not in (page.text, len(page.lines)):
             continue
-        if len(in_paragraph) >= PARAGRAPH_I:  # the paragraph, or the page's text, ends here
-            hits.append(_lone_i_hit(page, in_paragraph))
-        in_paragraph = []
+        # the paragraph, or the page's text, ends here
+        hits += [_lone_i_hit(page, side, numbers)
+                 for side, numbers in (("left", left), ("right", right))
+                 if len(numbers) >= PARAGRAPH_I]
+        left, right = [], []
     return hits
 
 
-def _edge_is(line: Line, left: float, right: float) -> int:
-    """How many edges of this line hold a lone I (0, 1 or 2)."""
-    starts = key(line[0]) == "i" and line[0].x0 <= left + EDGE
-    ends = len(line) > 1 and key(line[-1]) == "i" and line[-1].x1 >= right - EDGE
-    return starts + ends
-
-
-def _lone_i_hit(page: _Page, numbers: list[int]) -> Hit:
+def _lone_i_hit(page: _Page, side: str, numbers: list[int]) -> Hit:
     first = page.lines[numbers[0] - 1]
-    word = first[0] if key(first[0]) == "i" else first[-1]
-    distinct = sorted(set(numbers))
-    lines = ("line " if len(distinct) == 1 else "lines ") + ", ".join(map(str, distinct))
-    return Hit("lone-i", page.number, numbers[0], word,
-               f"{len(numbers)} lone “I”s at line edges in this paragraph ({lines})")
+    return Hit("lone-i", page.number, numbers[0], first[0] if side == "left" else first[-1],
+               f"{len(numbers)} lone “I”s down the {side} of this paragraph "
+               f"(lines {', '.join(map(str, numbers))})")
 
 
 # ── stacks ──

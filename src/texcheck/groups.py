@@ -52,7 +52,7 @@ LAYOUT_GROUPS = [
     ("widow", "Last lines alone at the top", "a paragraph's last line carried over to the next page"),
     ("orphan", "First lines alone at the foot", "a paragraph's first line left behind on the page before"),
     ("runt", "One-word last lines", "a paragraph ending in a single word"),
-    ("lone-i", "Lone “I”s at line edges", "two or more in one paragraph"),
+    ("lone-i", "Lone “I”s at line edges", "two or more on the same side of a paragraph"),
     ("starts", "Same word starting lines", "two lines running, four letters or more"),
     ("ends", "Same word ending lines", "two lines running, four letters or more"),
     ("tall-stack", "Word stacked four high", "four or more lines running, even askew, four letters or more"),

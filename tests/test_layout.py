@@ -50,12 +50,33 @@ def test_a_one_line_paragraph_is_not_a_runt():
     assert hits(page(line(600, "Contents", full=False))) == []
 
 
-def test_lone_i_at_line_edges_in_one_paragraph():
+def test_lone_is_on_the_same_side_of_one_paragraph():
     assert hits(page(
-        line(600, "it was late and so I", indent=0),
+        line(600, "I was late and so we"),
+        line(588, "went back and the road was dark but"),
+        line(576, "I saw the house was there, lit up.", full=False),
+    )) == ["2 lone “I”s down the left of this paragraph (lines 1, 3)"]
+
+
+def test_lone_is_on_opposite_sides_are_fine():
+    assert hits(page(
+        line(600, "it was late and so I"),
         line(588, "I went back and the road was dark but"),
         line(576, "the house was there, lit up.", full=False),
-    )) == ["2 lone “I”s at line edges in this paragraph (lines 1, 2)"]
+    )) == []
+
+
+def test_each_side_of_a_paragraph_is_reported_by_itself():
+    found = layout.find([page(
+        line(600, "I was late and the rain was heavy so I"),
+        line(588, "went back along the dark road and"),
+        line(576, "I found that the house was there and I"),
+        line(564, "went in by the back door.", full=False),
+    )])
+    assert [h.message for h in found] == [
+        "2 lone “I”s down the left of this paragraph (lines 1, 3)",
+        "2 lone “I”s down the right of this paragraph (lines 1, 3)"]
+    assert found[0].word.x0 == LEFT and found[1].word.x1 == pytest.approx(RIGHT)
 
 
 def test_one_lone_i_is_fine():
@@ -80,7 +101,7 @@ def test_lone_is_in_a_paragraph_that_goes_on_overleaf():
         line(600, "it was late and the rain was heavy so I"),
         line(588, "went back along the road in the dark and I"),
         line(576, "found the house was there with a lamp lit up"),
-    )) == ["2 lone “I”s at line edges in this paragraph (lines 1, 2)"]
+    )) == ["2 lone “I”s down the right of this paragraph (lines 1, 2)"]
 
 
 def test_same_word_starting_two_lines_running():
@@ -214,19 +235,18 @@ def test_a_heading_is_not_a_runt():
     )) == []
 
 
-def test_one_line_with_i_at_both_ends_says_line():
+def test_one_line_with_i_at_both_ends_is_fine():
     assert hits(page(
         line(600, "I knew the road was long and so I"),
         line(588, "went.", full=False),
-    )) == ["one word on the last line of a paragraph: “went.”",
-           "2 lone “I”s at line edges in this paragraph (line 1)"]
+    )) == ["one word on the last line of a paragraph: “went.”"]
 
 
 def test_messages_keep_the_word_as_written():
     assert hits(page(
         line(600, "I knew the road was long and the dog"),
         line(588, "I thought, would be fine at home.", full=False),
-    )) == ["2 lone “I”s at line edges in this paragraph (lines 1, 2)"]
+    )) == ["2 lone “I”s down the left of this paragraph (lines 1, 2)"]
 
 
 def test_titles_are_not_compared():

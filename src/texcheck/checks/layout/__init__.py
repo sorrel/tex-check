@@ -16,7 +16,7 @@ back to the source, so every finding still opens at its line:column.
   are not the text: the last line above them is.
 * **Runts:** a paragraph whose last line is a single word.
 * **Lone "I"s at the edges:** a line that starts or ends with the word "I",
-  twice or more in one paragraph.
+  twice or more on the same side of one paragraph.
 * **Stacks**, of words of four letters or more: the same word starting, or
   ending, two lines running; the same word on three lines running, one
   above another a little askew, or on four or more even at an angle; and
