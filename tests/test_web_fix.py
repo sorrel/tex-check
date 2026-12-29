@@ -10,7 +10,7 @@ from typing import ClassVar
 import pytest
 
 from texcheck import donelog, fixes, wordlists
-from texcheck.checks import punctuation
+from texcheck.checks import grammar, punctuation
 from texcheck.findings import Finding
 from texcheck.run import Options
 from texcheck.web.session import Session, StaleId
@@ -406,3 +406,48 @@ def test_fixes_between_a_bracket_and_its_close_stay_in_place(tmp_path, monkeypat
     for entry in session.done():
         session.undo(entry["id"])
     assert body(session) == "Past (the top up we saw, on.Then  home."
+
+
+# ── fixes for the grammar findings ──────────────────────────────────────────
+
+def make_grammar(tmp_path, monkeypatch, text):
+    session = make(tmp_path, monkeypatch, text)
+    return Session(session.path, [grammar], Options(), gazetteer=None, clock=Clock(),
+                   opener=lambda *a, **k: None)
+
+
+@pytest.mark.parametrize(("text", "fixed"), [
+    ("The cat sat. then it slept", ["The cat sat. Then it slept"]),
+    ("The cat sat. i slept", ["The cat sat. I slept"]),
+    ("It rained. don’t go, can't you", ["It rained. Don’t go, can't you"]),
+    ("And so i left", ["And so I left"]),
+    ("Rice an peas", ["Rice a peas", "Rice and peas"]),
+    ("A apple", ["An apple"]),
+    ("I could of gone", ["I could have gone"]),
+    ("It was more then that", ["It was more than that"]),
+    ("Now its a car", ["Now it's a car"]),
+    ("I don’t know, its a car", ["I don’t know, it’s a car"]),
+    ("It stood on it's own", ["It stood on its own"]),
+    ("The car in it's place", ["The car in its place"]),
+    ("Your welcome", ["You're welcome"]),
+    ("It was her's", ["It was hers"]),
+    ("In a the house", ["In a house", "In the house"]),
+    (r"It sat.\footnote{So.} then it slept", [r"It sat.\footnote{So.} Then it slept"]),
+])
+def test_grammar_fixes(tmp_path, monkeypatch, text, fixed):
+    assert fixes_for(make_grammar(tmp_path, monkeypatch, text)) == fixed
+
+
+def test_a_capital_over_a_line_break_shows_both_lines(tmp_path, monkeypatch):
+    session = make_grammar(tmp_path, monkeypatch, "The cat sat. the dog ran.\nthe bird flew.")
+    _, use = uses(session)[1]
+    assert (use["hit"], use["after"]) == ("ran. / the", " bird flew.")
+    for _, use in uses(session):
+        session.fix(use["id"], 0)
+    assert "The cat sat. The dog ran.\nThe bird flew." in session.path.read_text()
+
+
+@pytest.mark.parametrize("text", ["It rang. iPhone users", r"We left. th\textit{en} home"])
+def test_a_capital_that_cannot_be_put_in_is_not_offered(tmp_path, monkeypatch, text):
+    [(_, use)] = uses(make_grammar(tmp_path, monkeypatch, text))
+    assert use["fixable"] is False

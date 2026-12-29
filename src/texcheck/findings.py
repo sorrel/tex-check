@@ -22,6 +22,9 @@ class Finding:
     #: (prose offset, label) for each of the first suggestions that goes in
     #: elsewhere, replacing nothing: a missing bracket. The rest replace the span.
     inserts: list[tuple[int, str]] = field(default_factory=list)
+    #: The prose span the suggestions replace, if not the whole finding: the
+    #: one wrong word of "It rained. then".
+    replaces: tuple[int, int] | None = None
 
     @property
     def shown_suggestions(self) -> list[str]:

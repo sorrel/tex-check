@@ -43,6 +43,10 @@ class Located:
         self.text = source.text[self.start : self.end]
         #: Source offsets of the suggestions that go in elsewhere.
         self.inserts = [prose.offsets[at] for at, _ in finding.inserts]
+        #: The source span the other suggestions replace, and its text.
+        self.fix_start, self.fix_end = (prose.source_span(*finding.replaces) if finding.replaces
+                                        else (self.start, self.end))
+        self.fix_text = source.text[self.fix_start : self.fix_end]
 
     def where(self, path: str) -> str:
         return f"{path}:{self.line}:{self.col}"
@@ -123,9 +127,12 @@ def snippet_parts(source: Source, loc: Located, width: int, reach: int = CONTEXT
     Returns (cut on the left, before, hit, after, cut on the right). The
     browser view uses the parts as they are; `snippet` styles them. With
     `printed`, each part is shown as it prints (`Printed`), except a
-    finding that prints as nothing, or as spaces, which is shown as typed.
+    finding that prints as nothing, or as spaces, which is shown as typed;
+    and a finding that runs onto the next line is shown with that line.
     """
     line = source.line_text(loc.line)
+    if printed is not None and loc.end_line == loc.line + 1:
+        line += "\n" + source.line_text(loc.end_line)
     left = loc.col - 1
     right = min(len(line), left + max(1, loc.end - loc.start))
     room = max(20, (width - (right - left)) // 2)
