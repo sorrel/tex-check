@@ -48,6 +48,8 @@ RULES = [
     (re.compile(r"(?<=\S)([ \t]+)\)"), "space before closing bracket"),
 ]
 
+#: The message for a double space: the one finding "Fix all" is offered for.
+DOUBLE = "double space"
 DOUBLE_SPACE = re.compile(r"(?<=\S)[ \t]{2,}(?=\S)")
 FULL_STOP_COMMA = re.compile(r"([^\W\d_]+)\.[,;]")
 
@@ -59,7 +61,7 @@ def run(prose, settings) -> list[Finding]:
     for base, para in paragraphs(prose.text):
         if not is_verse(para):
             prose_spans.append((base, base + len(para)))
-        found += [Finding(NAME, base + m.start(), base + m.end(), "double space")
+        found += [Finding(NAME, base + m.start(), base + m.end(), DOUBLE, suggestions=[" "])
                   for m in DOUBLE_SPACE.finditer(para)
                   if prose.is_contiguous(base + m.start(), base + m.end())]
         for pattern, message in RULES:

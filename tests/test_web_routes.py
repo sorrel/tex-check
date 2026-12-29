@@ -170,3 +170,24 @@ def test_undo_of_a_lost_fix_is_412(router):
     router.session.path.write_text("\\begin{document}\nRewritten.\n\\end{document}\n")
     entry = json.loads(call(router, "/api/done").body)["done"][0]
     assert call(router, "/api/undo", "POST", {"entry": entry["id"]}).status == 412
+
+
+def test_fix_all_route(router):
+    session = router.session
+    session.path.write_text("\\begin{document}\nOne  two  three.\n\\end{document}\n")
+    session.recheck()
+    for body in ({}, {"version": "1"}, {"version": True}):
+        assert call(router, "/api/fix-all", "POST", body).status == 400
+    assert call(router, "/api/fix-all", "POST", {"version": session.version - 1}).status == 409
+    reply = call(router, "/api/fix-all", "POST", {"version": session.version})
+    assert len(json.loads(reply.body)["fixed"]) == 2
+    assert "One two three." in session.path.read_text()
+    assert call(router, "/api/fix-all", "POST", {"version": session.version}).status == 400
+
+
+def test_fix_all_route_conflict_is_412(router):
+    session = router.session
+    session.path.write_text("\\begin{document}\nOne  two  three.\n\\end{document}\n")
+    session.recheck()
+    session.path.write_text(session.path.read_text() + "% saved elsewhere\n")
+    assert call(router, "/api/fix-all", "POST", {"version": session.version}).status == 412

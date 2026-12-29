@@ -139,6 +139,8 @@ main { padding: 2rem 2.5rem 6rem; max-width: calc(var(--measure) + 5rem); }
 .group-head h2 { margin: 0; font-size: 1.4rem; }
 .group-head p { margin: 0.2rem 0 1.5rem; }
 
+#group-actions:not(:empty) { margin: -0.6rem 0 1.5rem; }
+
 .items { list-style: none; margin: 0; padding: 0; }
 
 .item {

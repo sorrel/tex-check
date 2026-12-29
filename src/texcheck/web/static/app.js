@@ -21,7 +21,7 @@ const SPELLING = ["latex", "typos", "other", "quotes", "bold", "names", "variant
 const LAST = "elsewhere";
 const DONE = "__done__";
 const POLL_MS = 2000;
-const ACTIONS = { ok: "Marked OK", book: "Added for this book", personal: "Added everywhere", fix: "Fixed" };
+const ACTIONS = { ok: "Marked OK", book: "Added for this book", personal: "Added everywhere", fix: "Fixed", "fix-all": "Fixed all" };
 // At most this many fix buttons on a use with several suggestions.
 const MAX_FIXES = 3;
 
@@ -188,6 +188,7 @@ function drawItems() {
   const group = currentGroup();
   const list = $("items");
   list.replaceChildren();
+  $("group-actions").replaceChildren();
   if (!group) return;
   $("group-title").textContent = group.title;
   $("group-blurb").textContent = group.blurb;
@@ -199,12 +200,27 @@ function drawItems() {
     list.append(el("li", { class: "empty-group" }, "Nothing here."));
     return;
   }
+  drawFixAll();
   state.current = Math.min(state.current, rows().length - 1);
   let index = 0;
   for (const item of group.items) {
     list.append(drawItem(item, index));
     index += item.uses.length;
   }
+}
+
+// One button for every double space listed (the server says which: `bulk`).
+function drawFixAll() {
+  const count = rows().filter(({ item, use }) => item.bulk && use.fixable).length;
+  if (count < 2) return;
+  const fixAll = button(`Fix all ${count} double spaces`, async () => {
+    fixAll.disabled = true;
+    const reply = await api("/api/fix-all", { version: state.version });
+    if (reply) dropUses(reply.fixed);
+    else fixAll.disabled = false;
+  }, "one space for each, in the .tex; one Undo puts them all back");
+  fixAll.classList.add("fix");
+  $("group-actions").append(fixAll);
 }
 
 function drawItem(item, firstIndex) {
@@ -218,7 +234,7 @@ function drawItem(item, firstIndex) {
     head.append(el("span", { class: "message" }, item.message));
     if (item.uses.length > 1) head.append(el("span", { class: "times" }, `×${item.uses.length}`));
     if (item.note) head.append(el("span", { class: "note" }, item.note));
-    if (item.suggestions.length) {
+    if (item.suggestions.some((text) => text !== " ")) {
       head.append(el("span", { class: "fixes" }, "→ ", ...item.suggestions.flatMap((text, i) =>
         [i ? ", " : "", el("span", { class: "suggestion" }, text)])));
     }
@@ -263,7 +279,7 @@ function fixButtons(item, use) {
   if (!use.fixable) return [];
   const texts = suggestionTexts(item);
   // An empty suggestion deletes the text: say so, never a blank button.
-  const title = (text) => (text ? `change to “${text}” in the .tex` : `delete “${use.hit}” in the .tex`);
+  const title = (text) => (text === " " ? "change to one space in the .tex" : text ? `change to “${text}” in the .tex` : `delete “${use.hit}” in the .tex`);
   if (texts.length === 1) {
     return [button(texts[0] ? "Fix" : "Delete", () => fixUse(use, 0), title(texts[0]))];
   }
@@ -295,6 +311,7 @@ function markCurrent() {
 
 async function drawDone() {
   const list = $("items");
+  $("group-actions").replaceChildren();
   $("group-title").textContent = "Done";
   $("group-blurb").textContent = "everything marked OK, added or fixed, newest first; kept in tex-check-done.jsonl";
   const reply = await api("/api/done");
@@ -305,12 +322,15 @@ async function drawDone() {
     return;
   }
   for (const entry of reply.done) {
-    const what = entry.action === "fix" ? `${entry.text} → ${entry.replacement}`
+    const what = entry.action === "fix-all" ? `${entry.places} × ${entry.message}`
+      : entry.action === "fix" && entry.text.trim() ? `${entry.text} → ${entry.replacement}`
       : entry.word || entry.message || entry.text;
+    const lines = entry.lines.length > 1
+      ? `lines ${entry.lines.slice(0, 8).join(", ")}${entry.lines.length > 8 ? ", …" : ""}` : `line ${entry.line}`;
     list.append(el("li", { class: `done-entry${entry.undone ? " undone" : ""}` },
       el("span", { class: "when" }, entry.at.slice(11) || entry.at),
       el("span", {}, ACTIONS[entry.action] || entry.action),
-      el("span", {}, what, el("span", { class: "where" }, `  line ${entry.line}`)),
+      el("span", {}, what, el("span", { class: "where" }, `  ${lines}`)),
       entry.undone ? el("span", { class: "quiet" }, "undone")
         : button("Undo", () => undo(entry), "put this back as it was"),
     ));
@@ -357,21 +377,22 @@ function fadeThenRedraw(nodes) {
   setTimeout(() => { const y = window.scrollY; draw(); window.scrollTo(0, y); }, nodes.length ? 250 : 0);
 }
 
-function dropUse(use) {
+function dropUses(ids) {
+  const gone = new Set(ids);
   for (const group of state.data.groups) {
-    for (const item of group.items) item.uses = item.uses.filter((u) => u.id !== use.id);
+    for (const item of group.items) item.uses = item.uses.filter((u) => !gone.has(u.id));
     group.items = group.items.filter((item) => item.uses.length);
     group.count = group.items.length;
   }
-  fadeThenRedraw([...document.querySelectorAll(`[data-use="${CSS.escape(use.id)}"]`)]);
+  fadeThenRedraw([...document.querySelectorAll("[data-use]")].filter((li) => gone.has(li.dataset.use)));
 }
 
 async function markOk(use) {
-  if (await api("/api/ok", { use: use.id })) dropUse(use);
+  if (await api("/api/ok", { use: use.id })) dropUses([use.id]);
 }
 
 async function fixUse(use, choice) {
-  if (await api("/api/fix", { use: use.id, suggestion: choice })) dropUse(use);
+  if (await api("/api/fix", { use: use.id, suggestion: choice })) dropUses([use.id]);
 }
 
 async function addWord(item, scope) {

@@ -157,8 +157,8 @@ class _Printer:
     def _finding(self, item: Item) -> None:
         s = self.style
         note = f"  {s.yellow('(' + item.note + ')')}" if item.note else ""
-        fixes = (f"  {s.cyan('→')} " + s.dim(", ").join(s.green(x) for x in item.suggestions)
-                 if item.suggestions else "")
+        shown = [x for x in item.suggestions if x != " "]  # one space for two: nothing to see
+        fixes = f"  {s.cyan('→')} " + s.dim(", ").join(map(s.green, shown)) if shown else ""
         count = f"  {s.dim(f'×{len(item.uses)}')}" if len(item.uses) > 1 else ""
         print(f"  {self._where(item)}  {item.message}{count}{note}{fixes}")
         self._context(item)

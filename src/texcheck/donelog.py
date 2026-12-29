@@ -18,7 +18,7 @@ identical sentences share a mark, which is the price of not using lines.
 
 import json
 import secrets
-from dataclasses import asdict, dataclass, fields
+from dataclasses import asdict, dataclass, field, fields
 from datetime import datetime
 from pathlib import Path
 
@@ -30,7 +30,8 @@ ABOUT = (
     "tex-check --web: 'ok' marks a finding as fine (matched on stage, text and "
     "the context around it, so it survives edits elsewhere); 'book' and "
     "'personal' add a word to a word list; 'fix' changed 'text' to "
-    "'replacement' in the .tex, between 'before' and 'after'; 'undo' cancels the entry named in "
+    "'replacement' in the .tex, between 'before' and 'after'; 'fix-all' did so at "
+    "every one of its 'places'; 'undo' cancels the entry named in "
     "'target'. Append-only: one JSON object per line, oldest first. Deleting "
     "this file brings every OK-marked finding back; words stay in the lists."
 )
@@ -43,7 +44,7 @@ Fingerprint = tuple[str, str, str]
 class Entry:
     id: str
     at: str
-    action: str  # "ok", "book", "personal", "fix" or "undo"
+    action: str  # "ok", "book", "personal", "fix", "fix-all" or "undo"
     stage: str = ""
     word: str | None = None
     message: str = ""
@@ -57,6 +58,8 @@ class Entry:
     before: str = ""
     after: str = ""
     start: int = -1
+    # For "fix-all": each place's text, before, after, start and line.
+    places: list[dict] = field(default_factory=list)
 
 
 _FIELDS = {f.name for f in fields(Entry)}
@@ -94,10 +97,13 @@ def record(path: Path, **values) -> Entry:
         at=datetime.now().isoformat(timespec="minutes"),
         **values,
     )
+    data = asdict(entry)
+    if not entry.places:
+        del data["places"]
     with path.open("a", encoding="utf-8") as handle:
         if handle.tell() == 0:
             handle.write(about_line())
-        handle.write(json.dumps(asdict(entry), ensure_ascii=False) + "\n")
+        handle.write(json.dumps(data, ensure_ascii=False) + "\n")
     return entry
 
 
